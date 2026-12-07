@@ -11,7 +11,7 @@ interface ProductPageProps {
   params: Promise<{ slug: string }>
 }
 
-const BASE_URL = 'https://zapatoscave.com'
+const BASE_URL = 'https://www.zapatoscave.com'
 
 function formatAttributeValues(variants: any[]): { sizes: string[]; colors: string[] } {
   const sizeSet = new Set<string>()
@@ -66,21 +66,26 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
     }
   }
 
+  const hasDriFit =
+    product.name.toLowerCase().includes('dri-fit') ||
+    product.name.toLowerCase().includes('drifit')
+  const seoSuffix = hasDriFit ? 'Kenya' : 'Dri-Fit Gym & Running Activewear Kenya'
+
   const rawDesc = (product.short_description || product.description || '').replace(/\s+/g, ' ').trim()
   const metaDescription = rawDesc
-    ? `Buy ${product.name} in Kenya${priceTag}. ${rawDesc.slice(0, 115)} Pickup in Nakuru or nationwide delivery across Kenya.`
-    : `Buy ${product.name} in Kenya${priceTag} at Zapatos Cave. Authentic sportswear, gym gear & athletic apparel with pickup in Nakuru and fast nationwide delivery.`
+    ? `Buy ${product.name} in Kenya${priceTag}. ${rawDesc.slice(0, 105)} Dri-Fit gym, running & sportswear with pickup in Nakuru or fast delivery to Nairobi & countrywide.`
+    : `Buy ${product.name} in Kenya${priceTag} at Zapatos Cave. Breathable Dri-Fit sportswear, gym wear & running gear with pickup in Nakuru and fast delivery to Nairobi, Mombasa, Kisumu & across Kenya.`
 
   const canonicalUrl = `${BASE_URL}/shop/${slug}`
 
   return {
-    title: `${product.name}${priceTag} | Zapatos Cave Kenya`,
+    title: `${product.name} – ${seoSuffix}${priceTag} | Zapatos Cave`,
     description: metaDescription,
     alternates: {
       canonical: canonicalUrl,
     },
     openGraph: {
-      title: `${product.name}${priceTag} | Zapatos Cave`,
+      title: `${product.name}${priceTag} | Zapatos Cave Kenya`,
       description: metaDescription,
       url: canonicalUrl,
       siteName: 'Zapatos Cave',
@@ -90,13 +95,13 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
           url: ogImage,
           width: 800,
           height: 800,
-          alt: `${product.name} – Zapatos Cave Kenya`,
+          alt: `${product.name} – Zapatos Cave Activewear Kenya`,
         },
       ],
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${product.name}${priceTag} | Zapatos Cave`,
+      title: `${product.name}${priceTag} | Zapatos Cave Kenya`,
       description: metaDescription,
       images: [ogImage],
     },
@@ -149,7 +154,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
     return v
   })
 
-  // Compute pricing, stock, and option summaries for JSON-LD and AEO block
   const prices = enrichedVariants
     .map((v: any) => Number(v.price))
     .filter((p: number) => p > 0)
@@ -175,16 +179,71 @@ export default async function ProductPage({ params }: ProductPageProps) {
     (product.description || product.short_description || '')
       .replace(/\s+/g, ' ')
       .trim() ||
-    `${product.name} engineered for gym training, running, outdoor sport, and everyday athletic performance in Kenya.`
+    `${product.name} made with breathable, moisture-wicking Dri-Fit performance fabric for gym workouts, running, football training, and everyday activewear in Kenya.`
 
   const aeoSummarySentence = [
     `${product.name} is available at Zapatos Cave Kenya for ${priceDisplay}.`,
+    `Designed for gym training, running, fitness workouts, and outdoor sport in Kenya.`,
     sizes.length > 0 ? `Available sizes: ${sizes.join(', ')}.` : '',
     colors.length > 0 ? `Colors: ${colors.join(', ')}.` : '',
-    `Available for in-store pickup in Nakuru or fast nationwide courier delivery to Nairobi, Mombasa, Kisumu, Eldoret, and across Kenya.`,
+    `Available for same-day store pickup in Nakuru (Lams Building, Shop No. 06, Kenyatta Avenue) or 1–3 day courier delivery to Nairobi, Mombasa, Kisumu, Eldoret, and across Kenya.`,
   ]
     .filter(Boolean)
     .join(' ')
+
+  const offerPolicyFields = {
+    priceCurrency: 'KES',
+    priceValidUntil: '2027-12-31',
+    itemCondition: 'https://schema.org/NewCondition',
+    availability:
+      totalStock > 0
+        ? 'https://schema.org/InStock'
+        : 'https://schema.org/OutOfStock',
+    seller: {
+      '@type': 'SportingGoodsStore',
+      name: 'Zapatos Cave',
+      url: BASE_URL,
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: 'Lams Building, Shop No. 06, Kenyatta Avenue',
+        addressLocality: 'Nakuru',
+        postalCode: '20100',
+        addressCountry: 'KE',
+      },
+    },
+    shippingDetails: {
+      '@type': 'OfferShippingDetails',
+      shippingRate: {
+        '@type': 'MonetaryAmount',
+        value: '500',
+        currency: 'KES',
+      },
+      shippingDestination: {
+        '@type': 'DefinedRegion',
+        addressCountry: 'KE',
+      },
+      deliveryTime: {
+        '@type': 'ShippingDeliveryTime',
+        handlingTime: {
+          '@type': 'QuantitativeValue',
+          minValue: 0,
+          maxValue: 1,
+          unitCode: 'DAY',
+        },
+        transitTime: {
+          '@type': 'QuantitativeValue',
+          minValue: 1,
+          maxValue: 3,
+          unitCode: 'DAY',
+        },
+      },
+    },
+    hasMerchantReturnPolicy: {
+      '@type': 'MerchantReturnPolicy',
+      applicableCountry: 'KE',
+      returnPolicyCategory: 'https://schema.org/MerchantReturnNotPermitted',
+    },
+  }
 
   const structuredData = {
     '@context': 'https://schema.org',
@@ -201,7 +260,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
           {
             '@type': 'ListItem',
             position: 2,
-            name: 'Shop',
+            name: 'Shop Activewear Kenya',
             item: `${BASE_URL}/shop`,
           },
           {
@@ -218,7 +277,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         image: Array.isArray(product.images) ? product.images.filter(Boolean) : [],
         description: `${cleanDescription} ${aeoSummarySentence}`,
         sku: enrichedVariants[0]?.sku || product.slug,
-        category: product.category || 'Sportswear & Athletic Gear',
+        category: product.category || 'Dri-Fit Sportswear & Gym Activewear',
         brand: {
           '@type': 'Brand',
           name: product.name.toLowerCase().includes('nike')
@@ -236,43 +295,16 @@ export default async function ProductPage({ params }: ProductPageProps) {
             ? {
                 '@type': 'Offer',
                 url: productUrl,
-                priceCurrency: 'KES',
                 price: lowPrice,
-                itemCondition: 'https://schema.org/NewCondition',
-                availability:
-                  totalStock > 0
-                    ? 'https://schema.org/InStock'
-                    : 'https://schema.org/OutOfStock',
-                seller: {
-                  '@type': 'SportingGoodsStore',
-                  name: 'Zapatos Cave',
-                  address: {
-                    '@type': 'PostalAddress',
-                    addressLocality: 'Nakuru',
-                    addressCountry: 'KE',
-                  },
-                },
+                ...offerPolicyFields,
               }
             : {
                 '@type': 'AggregateOffer',
                 url: productUrl,
-                priceCurrency: 'KES',
                 lowPrice,
                 highPrice,
                 offerCount: enrichedVariants.length || 1,
-                availability:
-                  totalStock > 0
-                    ? 'https://schema.org/InStock'
-                    : 'https://schema.org/OutOfStock',
-                seller: {
-                  '@type': 'SportingGoodsStore',
-                  name: 'Zapatos Cave',
-                  address: {
-                    '@type': 'PostalAddress',
-                    addressLocality: 'Nakuru',
-                    addressCountry: 'KE',
-                  },
-                },
+                ...offerPolicyFields,
               },
       },
       {
@@ -283,7 +315,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             name: `How much is ${product.name} in Kenya?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `${product.name} is priced at ${priceDisplay} at Zapatos Cave Kenya, with bulk and corporate team discounts available on multi-piece orders.`,
+              text: `${product.name} is priced at ${priceDisplay} at Zapatos Cave Kenya, with wholesale and corporate team discounts available on bulk orders.`,
             },
           },
           {
@@ -291,7 +323,15 @@ export default async function ProductPage({ params }: ProductPageProps) {
             name: `Where can I buy ${product.name} in Nakuru or Nairobi?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `You can order ${product.name} online at zapatoscave.com for same-day pickup or dispatch in Nakuru, or next-day nationwide delivery to Nairobi, Mombasa, Kisumu, Eldoret, and across Kenya.`,
+              text: `You can pick up ${product.name} in person at Zapatos Cave, Lams Building, Shop No. 06, Kenyatta Avenue in Nakuru, or order online at zapatoscave.com for 1 to 3 business day delivery to Nairobi, Mombasa, Kisumu, Eldoret, and across Kenya.`,
+            },
+          },
+          {
+            '@type': 'Question',
+            name: `What is the exchange policy for ${product.name}?`,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: `Zapatos Cave offers a 5-day goods-for-goods size or item exchange window for unworn items with original tags intact, with return and reshipment courier fees covered by the customer.`,
             },
           },
         ],
@@ -303,7 +343,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
     <main className="min-h-screen bg-white dark:bg-[#08080A] pt-12 transition-colors duration-500">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
+        }}
       />
 
       <ProductDisplay product={product as any} variants={enrichedVariants as any} />
@@ -319,7 +361,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
           <div className="border border-zinc-200 dark:border-zinc-800 p-5 space-y-1.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
               How much is {product.name} in Kenya?
@@ -331,10 +373,19 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
           <div className="border border-zinc-200 dark:border-zinc-800 p-5 space-y-1.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
-              Delivery & Store Pickup in Kenya
+              Where can I buy {product.name} in Nakuru or Nairobi?
             </h3>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              Visit the Zapatos Cave retail store in <strong>Nakuru</strong> for immediate pickup, or order online for fast courier delivery to Nairobi, Mombasa, Kisumu, Eldoret, Naivasha, and countrywide.
+              Visit the Zapatos Cave retail store at <strong>Lams Building, Shop No. 06, Kenyatta Avenue, Nakuru</strong> for immediate pickup, or order online for 1–3 day courier delivery to Nairobi, Mombasa, Kisumu, Eldoret, and countrywide.
+            </p>
+          </div>
+
+          <div className="border border-zinc-200 dark:border-zinc-800 p-5 space-y-1.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
+              What is the exchange policy for {product.name}?
+            </h3>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              Enjoy a <strong>5-day goods-for-goods exchange</strong> for unworn items with original tags intact (customer covers courier fees for exchanges).
             </p>
           </div>
         </div>

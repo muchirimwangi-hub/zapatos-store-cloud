@@ -5,7 +5,7 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 )
 
-const BASE_URL = 'https://zapatoscave.com'
+const BASE_URL = 'https://www.zapatoscave.com'
 
 function escapeXml(unsafe: string): string {
   return unsafe
@@ -74,7 +74,8 @@ export async function GET() {
 
       const availability = totalStock > 0 ? 'in_stock' : 'out_of_stock'
       const brand = detectBrand(product.name)
-      const itemId = prodVariants[0]?.sku || product.slug
+      const rawId = prodVariants[0]?.sku || product.slug
+      const itemId = String(rawId).slice(0, 50)
 
       return `
     <item>

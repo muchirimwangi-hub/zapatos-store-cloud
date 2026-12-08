@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
-import { Eye, Plus, Trash2, Edit2, Search, ArrowLeftRight, UserCheck, X, Check } from "lucide-react"
+import { Eye, Plus, Trash2, Edit2, Search, ArrowLeftRight, UserCheck, X, Check, PackagePlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/lib/supabase/client"
@@ -46,7 +46,7 @@ interface OrderRow {
 interface OrderItem {
   id: string
   order_id: string
-  product_variant_id: string
+  product_variant_id: string | null
   quantity: number
   price: number
   products?: { name: string }
@@ -62,6 +62,17 @@ interface ProductVariantSelection {
   stock_quantity: number
   bundle_parent_id: string | null
   stock_source_id: string
+}
+
+interface ManualOrderLineItem {
+  uid: string
+  isCustom?: boolean
+  variantId?: string
+  customName?: string
+  customVariant?: string
+  customPrice?: number
+  quantity: number
+  discount?: number
 }
 
 interface KnownCustomer {
@@ -133,6 +144,7 @@ export default function AdminOrdersPage() {
 
   const [variantSearchQuery, setVariantSearchQuery] = useState("")
   const [shippingSearchQuery, setShippingSearchQuery] = useState("")
+  const [selectedShippingLabel, setSelectedShippingLabel] = useState("")
 
   const [newOrderEmail, setNewOrderEmail] = useState("")
   const [newOrderFirstName, setNewOrderFirstName] = useState("")
@@ -141,8 +153,15 @@ export default function AdminOrdersPage() {
   const [newOrderAddress, setNewOrderAddress] = useState("")
   const [newOrderShippingCost, setNewOrderShippingCost] = useState(0)
 
-  const [newOrderItems, setNewOrderItems] = useState<{ variantId: string; quantity: number; discount?: number }[]>([])
+  const [newOrderItems, setNewOrderItems] = useState<ManualOrderLineItem[]>([])
   const [newOrderStatus, setNewOrderStatus] = useState("reserved")
+
+  // On-the-go Custom / Sourcing Item Builder States
+  const [isAddingCustomItem, setIsAddingCustomItem] = useState(false)
+  const [customItemName, setCustomItemName] = useState("")
+  const [customItemVariant, setCustomItemVariant] = useState("")
+  const [customItemPrice, setCustomItemPrice] = useState("")
+  const [customItemQty, setCustomItemQty] = useState(1)
 
   const supabase = createClient()
 
@@ -257,6 +276,35 @@ export default function AdminOrdersPage() {
     setNewOrderAddress("")
   }
 
+  const handleAddCustomItemToOrder = () => {
+    const trimmedName = customItemName.trim()
+    const parsedPrice = parseFloat(customItemPrice)
+
+    if (!trimmedName) {
+      return alert("Enter a custom product name.")
+    }
+    if (isNaN(parsedPrice) || parsedPrice < 0) {
+      return alert("Enter a valid unit price (0 or greater).")
+    }
+
+    const newCustomLine: ManualOrderLineItem = {
+      uid: `custom-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      isCustom: true,
+      customName: trimmedName,
+      customVariant: customItemVariant.trim() || "Custom Order",
+      customPrice: parsedPrice,
+      quantity: Math.max(1, Number(customItemQty) || 1),
+      discount: 0,
+    }
+
+    setNewOrderItems((prev) => [...prev, newCustomLine])
+    setCustomItemName("")
+    setCustomItemVariant("")
+    setCustomItemPrice("")
+    setCustomItemQty(1)
+    setIsAddingCustomItem(false)
+  }
+
   const matchingCustomers = customerSearchQuery.trim()
     ? knownCustomers.filter((c) => {
         const searchTerms = customerSearchQuery.toLowerCase().split(" ").filter(Boolean)
@@ -289,12 +337,14 @@ export default function AdminOrdersPage() {
 
     if (data) {
       const formatted = data.map((item: any) => {
-        const catalogMatch = allVariants.find((v) => v.id === item.product_variant_id)
+        const catalogMatch = item.product_variant_id
+          ? allVariants.find((v) => v.id === item.product_variant_id)
+          : null
 
         return {
           id: item.id,
           order_id: item.order_id,
-          product_variant_id: item.product_variant_id,
+          product_variant_id: item.product_variant_id || null,
           quantity: item.quantity,
           price: item.price,
           products: { name: item.product_name || catalogMatch?.product_name || "UNAVAILABLE GHOST ITEM" },
@@ -464,7 +514,11 @@ export default function AdminOrdersPage() {
 
   const handleReturnItem = async (item: OrderItem) => {
     if (!selectedOrder) return
-    const confirmReturn = confirm("Remove item from invoice and return quantity to warehouse stock?")
+    const confirmReturn = confirm(
+      item.product_variant_id
+        ? "Remove item from invoice and return quantity to warehouse stock?"
+        : "Remove custom item from invoice?"
+    )
     if (!confirmReturn) return
 
     const { data: deletedRows, error: deleteError } = await supabase
@@ -481,20 +535,22 @@ export default function AdminOrdersPage() {
       )
     }
 
-    const catalogMatch = allVariants.find((v) => v.id === item.product_variant_id)
-    const targetStockId = catalogMatch?.stock_source_id || item.product_variant_id
+    if (item.product_variant_id) {
+      const catalogMatch = allVariants.find((v) => v.id === item.product_variant_id)
+      const targetStockId = catalogMatch?.stock_source_id || item.product_variant_id
 
-    const { data: variant } = await supabase
-      .from("product_variants")
-      .select("stock_quantity")
-      .eq("id", targetStockId)
-      .single()
-
-    if (variant) {
-      await supabase
+      const { data: variant } = await supabase
         .from("product_variants")
-        .update({ stock_quantity: (Number(variant.stock_quantity) || 0) + item.quantity })
+        .select("stock_quantity")
         .eq("id", targetStockId)
+        .single()
+
+      if (variant) {
+        await supabase
+          .from("product_variants")
+          .update({ stock_quantity: (Number(variant.stock_quantity) || 0) + item.quantity })
+          .eq("id", targetStockId)
+      }
     }
 
     const activeDiscount = Number(selectedOrder.discount_amount) || 0
@@ -506,7 +562,7 @@ export default function AdminOrdersPage() {
     setSelectedOrderItems((prev) => prev.filter((i) => i.id !== item.id))
     setSelectedOrder((prev) => (prev ? { ...prev, total_amount: revisedTotal } : null))
     setOrders((prev) => prev.map((o) => (o.id === selectedOrder.id ? { ...o, total_amount: revisedTotal } : o)))
-    loadCatalog()
+    if (item.product_variant_id) loadCatalog()
   }
 
   const handleAddLineItemToExisting = async (variantId: string) => {
@@ -528,6 +584,8 @@ export default function AdminOrdersPage() {
         product_variant_id: variantId,
         quantity: 1,
         price: target.price,
+        product_name: target.product_name,
+        variant_name: target.variant_name,
       })
       .select("*")
       .single()
@@ -559,7 +617,7 @@ export default function AdminOrdersPage() {
 
   const handleCreateManualOrder = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (newOrderItems.length === 0) return alert("Add at least one item.")
+    if (newOrderItems.length === 0) return alert("Add at least one catalog or custom item.")
 
     if (isEmployee) {
       const exceedsLimit = newOrderItems.some((item) => (item.discount || 0) > 200)
@@ -569,8 +627,10 @@ export default function AdminOrdersPage() {
     }
 
     const calculatedSubtotal = newOrderItems.reduce((acc, item) => {
-      const match = allVariants.find((v) => v.id === item.variantId)
-      const lineTotal = (match ? match.price * item.quantity : 0) - (item.discount || 0)
+      const basePrice = item.isCustom
+        ? Number(item.customPrice) || 0
+        : allVariants.find((v) => v.id === item.variantId)?.price || 0
+      const lineTotal = basePrice * item.quantity - (item.discount || 0)
       return acc + Math.max(0, lineTotal)
     }, 0)
     const totalWithShipping = calculatedSubtotal + Number(newOrderShippingCost)
@@ -603,9 +663,24 @@ export default function AdminOrdersPage() {
     if (orderErr) return alert(`Order execution failure: ${orderErr.message}`)
 
     const itemsPayload = newOrderItems.map((item) => {
+      if (item.isCustom) {
+        const basePrice = Number(item.customPrice) || 0
+        const totalLinePrice = Math.max(0, basePrice * item.quantity - (item.discount || 0))
+        const effectiveUnitPrice = item.quantity > 0 ? totalLinePrice / item.quantity : 0
+
+        return {
+          order_id: orderData.id,
+          product_id: null,
+          product_variant_id: null,
+          quantity: item.quantity,
+          price: effectiveUnitPrice,
+          product_name: item.customName || "Custom Order Item",
+          variant_name: item.customVariant || "Custom Order",
+        }
+      }
+
       const match = allVariants.find((v) => v.id === item.variantId)
       const basePrice = match?.price || 0
-
       const totalLinePrice = Math.max(0, basePrice * item.quantity - (item.discount || 0))
       const effectiveUnitPrice = item.quantity > 0 ? totalLinePrice / item.quantity : 0
 
@@ -623,7 +698,7 @@ export default function AdminOrdersPage() {
     const { error: itemsErr } = await supabase.from("order_items").insert(itemsPayload)
     if (itemsErr) {
       console.error(itemsErr)
-      return alert(`Line item construction failure. Check console.`)
+      return alert(`Line item construction failure: ${itemsErr.message}`)
     }
 
     if (newOrderStatus === "shipped") {
@@ -633,6 +708,7 @@ export default function AdminOrdersPage() {
     if (newOrderStatus !== "draft") {
       const stockDeductions = new Map<string, { currentStock: number; deductQty: number }>()
       for (const item of newOrderItems) {
+        if (item.isCustom || !item.variantId) continue
         const match = allVariants.find((v) => v.id === item.variantId)
         if (match) {
           const existing = stockDeductions.get(match.stock_source_id)
@@ -657,8 +733,15 @@ export default function AdminOrdersPage() {
 
     handleClearLinkedCustomer()
     setCustomerSearchQuery("")
+    setShippingSearchQuery("")
+    setSelectedShippingLabel("")
     setNewOrderShippingCost(0)
     setNewOrderItems([])
+    setIsAddingCustomItem(false)
+    setCustomItemName("")
+    setCustomItemVariant("")
+    setCustomItemPrice("")
+    setCustomItemQty(1)
     setIsCreateOpen(false)
     loadOrders()
     loadCatalog()
@@ -676,8 +759,10 @@ export default function AdminOrdersPage() {
   })
 
   const newOrderSubtotal = newOrderItems.reduce((acc, item) => {
-    const match = allVariants.find((v) => v.id === item.variantId)
-    const lineTotal = (match ? match.price * item.quantity : 0) - (item.discount || 0)
+    const basePrice = item.isCustom
+      ? Number(item.customPrice) || 0
+      : allVariants.find((v) => v.id === item.variantId)?.price || 0
+    const lineTotal = basePrice * item.quantity - (item.discount || 0)
     return acc + Math.max(0, lineTotal)
   }, 0)
 
@@ -978,7 +1063,14 @@ export default function AdminOrdersPage() {
                   {selectedOrderItems.map((item) => (
                     <div key={item.id} className="p-3 sm:p-4 flex items-center justify-between gap-2 text-sm hover:bg-zinc-50/50">
                       <div>
-                        <div className="font-bold text-zinc-900 uppercase tracking-tight">{item.products?.name}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-zinc-900 uppercase tracking-tight">{item.products?.name}</span>
+                          {!item.product_variant_id && (
+                            <span className="text-[9px] font-mono font-bold uppercase bg-amber-100 text-amber-800 px-1.5 py-0.5">
+                              Custom
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-zinc-500 uppercase font-mono mt-0.5">
                           {item.product_variants?.attributes
                             ? Object.values(item.product_variants.attributes).join(" / ")
@@ -997,7 +1089,7 @@ export default function AdminOrdersPage() {
                             className="h-8 text-xs text-red-500 hover:text-red-700 bg-red-50 rounded-none uppercase font-bold tracking-widest"
                             onClick={() => handleReturnItem(item)}
                           >
-                            Return
+                            {item.product_variant_id ? "Return" : "Remove"}
                           </Button>
                         )}
                       </div>
@@ -1363,14 +1455,78 @@ export default function AdminOrdersPage() {
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-[10px] font-mono font-bold tracking-widest uppercase text-zinc-400">
-                Cargo Manifest Build
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[10px] font-mono font-bold tracking-widest uppercase text-zinc-400">
+                  Cargo Manifest Build
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsAddingCustomItem(!isAddingCustomItem)}
+                  className="text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 border border-black bg-zinc-900 text-white hover:bg-zinc-700 flex items-center gap-1"
+                >
+                  <PackagePlus className="h-3 w-3" />
+                  {isAddingCustomItem ? "Close Custom Item" : "+ Custom / Sourcing Item"}
+                </button>
+              </div>
+
+              {/* ON-THE-GO CUSTOM / SOURCING ITEM FORM */}
+              {isAddingCustomItem && (
+                <div className="bg-zinc-50 border border-zinc-300 p-3.5 space-y-2.5">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-600">
+                    Custom / On-Demand Item (Bypasses Storefront Catalog)
+                  </div>
+                  <Input
+                    placeholder="Item Name (e.g. Custom Compression Set - Navy)"
+                    value={customItemName}
+                    onChange={(e) => setCustomItemName(e.target.value)}
+                    className="rounded-none h-9 text-xs border-zinc-300"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-6">
+                      <Input
+                        placeholder="Size / Note (e.g. XL • 5-Day Sourcing)"
+                        value={customItemVariant}
+                        onChange={(e) => setCustomItemVariant(e.target.value)}
+                        className="rounded-none h-9 text-xs border-zinc-300"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <Input
+                        type="number"
+                        min="0"
+                        placeholder="Price (KES)"
+                        value={customItemPrice}
+                        onChange={(e) => setCustomItemPrice(e.target.value)}
+                        className="rounded-none h-9 text-xs font-mono border-zinc-300"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Input
+                        type="number"
+                        min="1"
+                        placeholder="Qty"
+                        value={customItemQty}
+                        onChange={(e) => setCustomItemQty(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="rounded-none h-9 text-xs font-mono border-zinc-300 text-center"
+                      />
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={handleAddCustomItemToOrder}
+                    className="w-full h-9 rounded-none bg-black hover:bg-zinc-800 text-white text-[10px] font-mono uppercase font-bold tracking-widest"
+                  >
+                    + Add Custom Item to Order
+                  </Button>
+                </div>
+              )}
+
+              {/* CATALOG SEARCH */}
               <div className="space-y-1">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
                   <Input
-                    placeholder="Search catalog..."
+                    placeholder="Or search existing catalog..."
                     value={variantSearchQuery}
                     onChange={(e) => setVariantSearchQuery(e.target.value)}
                     className="pl-9 rounded-none h-11 text-xs border-zinc-200"
@@ -1396,6 +1552,7 @@ export default function AdminOrdersPage() {
                             if (v.stock_quantity < 1) return
 
                             const usedSharedStock = newOrderItems.reduce((sum, item) => {
+                              if (item.isCustom || !item.variantId) return sum
                               const itemVariant = allVariants.find((av) => av.id === item.variantId)
                               if (itemVariant && itemVariant.stock_source_id === v.stock_source_id) {
                                 return sum + item.quantity
@@ -1407,13 +1564,18 @@ export default function AdminOrdersPage() {
                               return alert("Cannot exceed available stock.")
                             }
 
-                            const exists = newOrderItems.find((i) => i.variantId === v.id)
+                            const exists = newOrderItems.find((i) => !i.isCustom && i.variantId === v.id)
                             if (exists) {
                               setNewOrderItems((prev) =>
-                                prev.map((i) => (i.variantId === v.id ? { ...i, quantity: i.quantity + 1 } : i))
+                                prev.map((i) =>
+                                  !i.isCustom && i.variantId === v.id ? { ...i, quantity: i.quantity + 1 } : i
+                                )
                               )
                             } else {
-                              setNewOrderItems((prev) => [...prev, { variantId: v.id, quantity: 1, discount: 0 }])
+                              setNewOrderItems((prev) => [
+                                ...prev,
+                                { uid: `cat-${v.id}`, isCustom: false, variantId: v.id, quantity: 1, discount: 0 },
+                              ])
                             }
 
                             setVariantSearchQuery("")
@@ -1447,18 +1609,32 @@ export default function AdminOrdersPage() {
               </div>
 
               {newOrderItems.length > 0 && (
-                <div className="border border-zinc-100 divide-y divide-zinc-100 max-h-48 overflow-y-auto mt-2">
-                  {newOrderItems.map((item, index) => {
-                    const matchedVariant = allVariants.find((v) => v.id === item.variantId)
-                    const lineTotal = (matchedVariant?.price || 0) * item.quantity - (item.discount || 0)
+                <div className="border border-zinc-100 divide-y divide-zinc-100 max-h-56 overflow-y-auto mt-2">
+                  {newOrderItems.map((item) => {
+                    const matchedVariant = item.isCustom
+                      ? null
+                      : allVariants.find((v) => v.id === item.variantId)
+                    const itemTitle = item.isCustom ? item.customName : matchedVariant?.product_name
+                    const itemSubtitle = item.isCustom ? item.customVariant : matchedVariant?.variant_name
+                    const unitPrice = item.isCustom
+                      ? Number(item.customPrice) || 0
+                      : matchedVariant?.price || 0
+                    const lineTotal = unitPrice * item.quantity - (item.discount || 0)
 
                     return (
-                      <div key={index} className="p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-zinc-50/50">
+                      <div key={item.uid} className="p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-zinc-50/50">
                         <div className="flex-1 pr-2">
-                          <div className="font-bold text-zinc-900 uppercase">{matchedVariant?.product_name}</div>
-                          <div className="text-zinc-400 uppercase text-[10px] mt-0.5">{matchedVariant?.variant_name}</div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-zinc-900 uppercase">{itemTitle}</span>
+                            {item.isCustom && (
+                              <span className="text-[9px] font-mono font-bold uppercase bg-amber-100 text-amber-800 px-1.5 py-0.5">
+                                Custom
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-zinc-400 uppercase text-[10px] mt-0.5">{itemSubtitle}</div>
                           <div className="text-zinc-500 font-mono mt-1 text-[10px]">
-                            Unit Price: {formatCurrency(matchedVariant?.price || 0)}
+                            Unit Price: {formatCurrency(unitPrice)}
                           </div>
                         </div>
 
@@ -1468,16 +1644,18 @@ export default function AdminOrdersPage() {
                             <input
                               type="number"
                               min="1"
-                              max={matchedVariant?.stock_quantity || 1}
+                              max={item.isCustom ? undefined : matchedVariant?.stock_quantity || 1}
                               className="w-12 text-center h-7 border border-zinc-200 font-mono text-xs"
                               value={item.quantity}
                               onChange={(e) => {
-                                const max = matchedVariant?.stock_quantity || 1
                                 let val = parseInt(e.target.value) || 1
-                                if (val > max) val = max
+                                if (!item.isCustom) {
+                                  const max = matchedVariant?.stock_quantity || 1
+                                  if (val > max) val = max
+                                }
                                 setNewOrderItems((prev) =>
                                   prev.map((i) =>
-                                    i.variantId === item.variantId ? { ...i, quantity: Math.max(1, val) } : i
+                                    i.uid === item.uid ? { ...i, quantity: Math.max(1, val) } : i
                                   )
                                 )
                               }}
@@ -1500,7 +1678,7 @@ export default function AdminOrdersPage() {
                                 if (isEmployee && val > 200) val = 200
                                 setNewOrderItems((prev) =>
                                   prev.map((i) =>
-                                    i.variantId === item.variantId ? { ...i, discount: Math.max(0, val) } : i
+                                    i.uid === item.uid ? { ...i, discount: Math.max(0, val) } : i
                                   )
                                 )
                               }}
@@ -1518,7 +1696,7 @@ export default function AdminOrdersPage() {
                             size="icon"
                             className="h-6 w-6 text-red-500 shrink-0 ml-1"
                             onClick={() =>
-                              setNewOrderItems((prev) => prev.filter((i) => i.variantId !== item.variantId))
+                              setNewOrderItems((prev) => prev.filter((i) => i.uid !== item.uid))
                             }
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1532,48 +1710,71 @@ export default function AdminOrdersPage() {
             </div>
 
             <div className="space-y-3 pt-2">
-              <h3 className="text-[10px] font-mono font-bold tracking-widest uppercase text-zinc-400">
-                Logistics Cost Overrides
-              </h3>
-              <div className="space-y-1 relative">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+              <div className="flex items-center justify-between">
+                <h3 className="text-[10px] font-mono font-bold tracking-widest uppercase text-zinc-400">
+                  Logistics Cost Overrides
+                </h3>
+                {selectedShippingLabel && (
+                  <span className="text-[10px] font-mono text-zinc-500">{selectedShippingLabel}</span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div className="sm:col-span-7 space-y-1 relative">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                    <Input
+                      placeholder="Search saved route..."
+                      value={shippingSearchQuery}
+                      onChange={(e) => setShippingSearchQuery(e.target.value)}
+                      className="pl-9 rounded-none h-11 text-xs border-zinc-200"
+                    />
+                  </div>
+                  {shippingSearchQuery && (
+                    <div className="max-h-40 overflow-y-auto border border-zinc-200 bg-white shadow-sm z-10 absolute w-full top-[44px]">
+                      <div
+                        className="px-3 py-2 text-xs cursor-pointer hover:bg-zinc-100 border-b border-zinc-100 text-red-600 font-mono font-bold"
+                        onClick={() => {
+                          setNewOrderShippingCost(0)
+                          setSelectedShippingLabel("")
+                          setShippingSearchQuery("")
+                        }}
+                      >
+                        Clear / No Surcharge (KSH 0)
+                      </div>
+                      {shippingRates
+                        .filter((r) => r.name.toLowerCase().includes(shippingSearchQuery.toLowerCase()))
+                        .map((rate) => (
+                          <div
+                            key={rate.id}
+                            className="px-3 py-2 text-xs cursor-pointer hover:bg-zinc-100 border-b border-zinc-100 last:border-0"
+                            onClick={() => {
+                              setNewOrderShippingCost(rate.price)
+                              setSelectedShippingLabel(rate.name)
+                              setShippingSearchQuery("")
+                            }}
+                          >
+                            <span className="font-bold">{rate.name}</span> — {formatCurrency(rate.price)}
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="sm:col-span-5">
                   <Input
-                    placeholder={
-                      newOrderShippingCost > 0 ? `Selected: KSH ${newOrderShippingCost}` : "Search destination..."
-                    }
-                    value={shippingSearchQuery}
-                    onChange={(e) => setShippingSearchQuery(e.target.value)}
-                    className="pl-9 rounded-none h-11 text-xs border-zinc-200"
+                    type="number"
+                    min="0"
+                    placeholder="Custom Shipping (KES)"
+                    value={newOrderShippingCost === 0 ? "" : newOrderShippingCost}
+                    onChange={(e) => {
+                      const val = Math.max(0, Number(e.target.value) || 0)
+                      setNewOrderShippingCost(val)
+                      setSelectedShippingLabel(val > 0 ? "Custom Shipping Fee" : "")
+                    }}
+                    className="rounded-none h-11 text-xs font-mono border-zinc-200"
                   />
                 </div>
-                {shippingSearchQuery && (
-                  <div className="max-h-40 overflow-y-auto border border-zinc-200 bg-white shadow-sm z-10 absolute w-full top-[44px]">
-                    <div
-                      className="px-3 py-2 text-xs cursor-pointer hover:bg-zinc-100 border-b border-zinc-100 text-red-600 font-mono font-bold"
-                      onClick={() => {
-                        setNewOrderShippingCost(0)
-                        setShippingSearchQuery("")
-                      }}
-                    >
-                      Clear / No Surcharge (KSH 0)
-                    </div>
-                    {shippingRates
-                      .filter((r) => r.name.toLowerCase().includes(shippingSearchQuery.toLowerCase()))
-                      .map((rate) => (
-                        <div
-                          key={rate.id}
-                          className="px-3 py-2 text-xs cursor-pointer hover:bg-zinc-100 border-b border-zinc-100 last:border-0"
-                          onClick={() => {
-                            setNewOrderShippingCost(rate.price)
-                            setShippingSearchQuery("")
-                          }}
-                        >
-                          <span className="font-bold">{rate.name}</span> — {formatCurrency(rate.price)}
-                        </div>
-                      ))}
-                  </div>
-                )}
               </div>
             </div>
 
@@ -1601,7 +1802,8 @@ export default function AdminOrdersPage() {
                 value={newOrderStatus}
                 onChange={(e) => setNewOrderStatus(e.target.value)}
               >
-                <option value="reserved" className="bg-white text-zinc-900">Reserve Order (DEDUCT STOCK NOW)</option>
+                <option value="reserved" className="bg-white text-zinc-900">Reserve Order (DEDUCT CATALOG STOCK NOW)</option>
+                <option value="pending" className="bg-white text-zinc-900">Pending (Sourcing / Awaiting Arrival)</option>
                 <option value="draft" className="bg-white text-zinc-900">Save as Draft (DO NOT DEDUCT STOCK)</option>
               </select>
             </div>

@@ -117,7 +117,6 @@ export default function AdminOrdersPage() {
   const [isEditingTracking, setIsEditingTracking] = useState(false)
   const [trackingInput, setTrackingInput] = useState("")
 
-  // Extra Discount & Partial Payment States inside Order Details Drawer
   const [extraDiscountInput, setExtraDiscountInput] = useState<string>("0")
   const [isSavingDiscount, setIsSavingDiscount] = useState(false)
   const [paymentAmountInput, setPaymentAmountInput] = useState<string>("")
@@ -129,7 +128,6 @@ export default function AdminOrdersPage() {
   const [shippingRates, setShippingRates] = useState<any[]>([])
   const [knownCustomers, setKnownCustomers] = useState<KnownCustomer[]>([])
 
-  // Live Customer Search States
   const [customerSearchQuery, setCustomerSearchQuery] = useState("")
   const [linkedCustomerEmail, setLinkedCustomerEmail] = useState<string | null>(null)
 
@@ -188,7 +186,6 @@ export default function AdminOrdersPage() {
       .select(`id, product_id, price, stock_quantity, bundle_parent_id, attributes, products(name)`)
 
     if (data) {
-      // Build lookup map of raw stock quantities by variant ID so child variants resolve parent tracksuit stock
       const stockLookup = new Map<string, number>()
       data.forEach((v: any) => {
         stockLookup.set(v.id, Number(v.stock_quantity) || 0)
@@ -308,7 +305,6 @@ export default function AdminOrdersPage() {
     }
   }
 
-  // Compute Gross Amount (Items + Shipping before extra order-level discount)
   const selectedOrderItemsSubtotal = selectedOrderItems.reduce(
     (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1),
     0
@@ -471,7 +467,6 @@ export default function AdminOrdersPage() {
     const confirmReturn = confirm("Remove item from invoice and return quantity to warehouse stock?")
     if (!confirmReturn) return
 
-    // 1. Delete the line item first and verify Supabase actually removed the row
     const { data: deletedRows, error: deleteError } = await supabase
       .from("order_items")
       .delete()
@@ -486,7 +481,6 @@ export default function AdminOrdersPage() {
       )
     }
 
-    // 2. Resolve parent bundle variant ID if applicable so stock returns to the parent tracksuit
     const catalogMatch = allVariants.find((v) => v.id === item.product_variant_id)
     const targetStockId = catalogMatch?.stock_source_id || item.product_variant_id
 
@@ -503,7 +497,6 @@ export default function AdminOrdersPage() {
         .eq("id", targetStockId)
     }
 
-    // 3. Recalculate order total
     const activeDiscount = Number(selectedOrder.discount_amount) || 0
     const newGross = Math.max(0, selectedOrderGrossAmount - item.price * item.quantity)
     const revisedTotal = Math.max(0, newGross - activeDiscount)
@@ -521,7 +514,6 @@ export default function AdminOrdersPage() {
     const target = allVariants.find((v) => v.id === variantId)
     if (!target || target.stock_quantity < 1) return alert("Item out of stock.")
 
-    // Deduct stock from the parent tracksuit if this variant has bundle_parent_id
     const targetStockId = target.stock_source_id
     await supabase
       .from("product_variants")
@@ -639,7 +631,6 @@ export default function AdminOrdersPage() {
     }
 
     if (newOrderStatus !== "draft") {
-      // Group deductions by stock_source_id (handles parent tracksuit stock when split items are ordered)
       const stockDeductions = new Map<string, { currentStock: number; deductQty: number }>()
       for (const item of newOrderItems) {
         const match = allVariants.find((v) => v.id === item.variantId)
@@ -693,15 +684,15 @@ export default function AdminOrdersPage() {
   const newOrderFinalTotal = newOrderSubtotal + newOrderShippingCost
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto px-4 py-2">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-4 sm:space-y-6 max-w-[1600px] mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-black tracking-tight uppercase">Logistics Pipeline</h1>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-zinc-900">Logistics Pipeline</h1>
           <p className="text-xs font-mono text-gray-500 mt-1 uppercase">System Manifest: {orders.length} Records</p>
         </div>
         <Button
           onClick={() => setIsCreateOpen(true)}
-          className="bg-black hover:bg-zinc-800 text-white font-bold rounded-none uppercase tracking-widest text-xs h-12 px-6"
+          className="w-full sm:w-auto bg-black hover:bg-zinc-800 text-white font-bold rounded-none uppercase tracking-widest text-xs h-11 sm:h-12 px-6"
         >
           <Plus className="h-4 w-4 mr-2" /> Manual Generation
         </Button>
@@ -711,7 +702,7 @@ export default function AdminOrdersPage() {
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Filter by Reference, Customer Name, Status, or Email..."
-        className="max-w-md bg-white rounded-none border-zinc-200 h-11 text-sm"
+        className="w-full sm:max-w-md bg-white text-zinc-900 placeholder:text-zinc-400 rounded-none border-zinc-200 h-11 text-sm"
       />
 
       <div className="bg-white rounded-none border border-zinc-200 overflow-hidden shadow-sm">
@@ -724,65 +715,57 @@ export default function AdminOrdersPage() {
             No parameters match.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-mono uppercase text-zinc-500 tracking-wider">
-                  <th className="px-6 py-4">Reference</th>
-                  <th className="px-6 py-4">Consignee Profile</th>
-                  <th className="px-6 py-4">Timestamp</th>
-                  <th className="px-6 py-4">Fulfillment Track</th>
-                  <th className="px-6 py-4">Financial Capture</th>
-                  <th className="px-6 py-4 text-right">Manifest</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 text-sm">
-                {filtered.map((order, index) => {
-                  const paid = Number(order.amount_paid) || 0
-                  const total = Number(order.total_amount) || 0
-                  const bal = Math.max(0, total - paid)
+          <>
+            {/* MOBILE CARD VIEW (< md) */}
+            <div className="md:hidden divide-y divide-zinc-200">
+              {filtered.map((order) => {
+                const paid = Number(order.amount_paid) || 0
+                const total = Number(order.total_amount) || 0
+                const bal = Math.max(0, total - paid)
 
-                  return (
-                    <motion.tr
-                      key={order.id}
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: index * 0.015 }}
-                      className="hover:bg-zinc-50/70 cursor-pointer"
-                      onClick={() => handleViewDetails(order)}
-                    >
-                      <td className="px-6 py-4 font-mono text-xs font-bold text-black uppercase">
+                return (
+                  <div
+                    key={order.id}
+                    onClick={() => handleViewDetails(order)}
+                    className="p-4 space-y-2.5 hover:bg-zinc-50 active:bg-zinc-100 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-black uppercase">
                         #{order.id.substring(0, 8)}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="font-semibold text-zinc-900">
-                          {order.shipping_address?.first_name} {order.shipping_address?.last_name}
-                        </div>
-                        <div className="text-xs text-zinc-400 font-mono">{order.email}</div>
-                      </td>
-                      <td className="px-6 py-4 text-zinc-600 text-xs font-mono">
-                        {new Date(order.created_at).toLocaleDateString()}
-                      </td>
-                      <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
+                      </span>
+                      <div onClick={(e) => e.stopPropagation()}>
                         <select
                           value={order.status}
                           onChange={(e) => updateStatus(order.id, e.target.value)}
-                          className={`text-[10px] font-mono font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border-0 cursor-pointer ${
+                          className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border-0 cursor-pointer ${
                             statusColors[order.status]
                           }`}
                         >
-                          <option value="draft">Draft (Unpaid)</option>
-                          <option value="reserved">Reserved (Awaiting Pay)</option>
-                          <option value="pending">Pending</option>
-                          <option value="processing">Processing</option>
-                          <option value="shipped">Shipped</option>
-                          <option value="completed">Completed</option>
-                          <option value="cancelled">Cancelled</option>
-                          <option value="returned">Returned</option>
+                          <option value="draft" className="bg-white text-zinc-900">Draft (Unpaid)</option>
+                          <option value="reserved" className="bg-white text-zinc-900">Reserved (Awaiting Pay)</option>
+                          <option value="pending" className="bg-white text-zinc-900">Pending</option>
+                          <option value="processing" className="bg-white text-zinc-900">Processing</option>
+                          <option value="shipped" className="bg-white text-zinc-900">Shipped</option>
+                          <option value="completed" className="bg-white text-zinc-900">Completed</option>
+                          <option value="cancelled" className="bg-white text-zinc-900">Cancelled</option>
+                          <option value="returned" className="bg-white text-zinc-900">Returned</option>
                         </select>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="font-bold">{formatCurrency(total)}</div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="font-semibold text-sm text-zinc-900">
+                        {order.shipping_address?.first_name} {order.shipping_address?.last_name}
+                      </div>
+                      <div className="text-xs text-zinc-400 font-mono truncate">{order.email}</div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-zinc-100">
+                      <span className="text-[11px] font-mono text-zinc-500">
+                        {new Date(order.created_at).toLocaleDateString()}
+                      </span>
+                      <div className="text-right">
+                        <span className="font-bold text-sm text-zinc-900">{formatCurrency(total)}</span>
                         {paid > 0 && bal > 0 && (
                           <div className="text-[10px] font-mono font-bold text-orange-600 uppercase">
                             BAL: {formatCurrency(bal)}
@@ -793,29 +776,107 @@ export default function AdminOrdersPage() {
                             PAID IN FULL
                           </div>
                         )}
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <Button variant="ghost" size="sm" className="h-8 text-xs font-medium text-zinc-500 rounded-none">
-                          <Eye className="h-3.5 w-3.5 mr-1.5" /> Details
-                        </Button>
-                      </td>
-                    </motion.tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* DESKTOP TABLE VIEW (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-mono uppercase text-zinc-500 tracking-wider">
+                    <th className="px-6 py-4">Reference</th>
+                    <th className="px-6 py-4">Consignee Profile</th>
+                    <th className="px-6 py-4">Timestamp</th>
+                    <th className="px-6 py-4">Fulfillment Track</th>
+                    <th className="px-6 py-4">Financial Capture</th>
+                    <th className="px-6 py-4 text-right">Manifest</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 text-sm">
+                  {filtered.map((order, index) => {
+                    const paid = Number(order.amount_paid) || 0
+                    const total = Number(order.total_amount) || 0
+                    const bal = Math.max(0, total - paid)
+
+                    return (
+                      <motion.tr
+                        key={order.id}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: index * 0.015 }}
+                        className="hover:bg-zinc-50/70 cursor-pointer"
+                        onClick={() => handleViewDetails(order)}
+                      >
+                        <td className="px-6 py-4 font-mono text-xs font-bold text-black uppercase">
+                          #{order.id.substring(0, 8)}
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="font-semibold text-zinc-900">
+                            {order.shipping_address?.first_name} {order.shipping_address?.last_name}
+                          </div>
+                          <div className="text-xs text-zinc-400 font-mono">{order.email}</div>
+                        </td>
+                        <td className="px-6 py-4 text-zinc-600 text-xs font-mono">
+                          {new Date(order.created_at).toLocaleDateString()}
+                        </td>
+                        <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
+                          <select
+                            value={order.status}
+                            onChange={(e) => updateStatus(order.id, e.target.value)}
+                            className={`text-[10px] font-mono font-bold uppercase tracking-wider px-3 py-1.5 rounded-full border-0 cursor-pointer ${
+                              statusColors[order.status]
+                            }`}
+                          >
+                            <option value="draft" className="bg-white text-zinc-900">Draft (Unpaid)</option>
+                            <option value="reserved" className="bg-white text-zinc-900">Reserved (Awaiting Pay)</option>
+                            <option value="pending" className="bg-white text-zinc-900">Pending</option>
+                            <option value="processing" className="bg-white text-zinc-900">Processing</option>
+                            <option value="shipped" className="bg-white text-zinc-900">Shipped</option>
+                            <option value="completed" className="bg-white text-zinc-900">Completed</option>
+                            <option value="cancelled" className="bg-white text-zinc-900">Cancelled</option>
+                            <option value="returned" className="bg-white text-zinc-900">Returned</option>
+                          </select>
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="font-bold">{formatCurrency(total)}</div>
+                          {paid > 0 && bal > 0 && (
+                            <div className="text-[10px] font-mono font-bold text-orange-600 uppercase">
+                              BAL: {formatCurrency(bal)}
+                            </div>
+                          )}
+                          {paid > 0 && bal === 0 && total > 0 && (
+                            <div className="text-[10px] font-mono font-bold text-green-600 uppercase">
+                              PAID IN FULL
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <Button variant="ghost" size="sm" className="h-8 text-xs font-medium text-zinc-500 rounded-none">
+                            <Eye className="h-3.5 w-3.5 mr-1.5" /> Details
+                          </Button>
+                        </td>
+                      </motion.tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
       {/* Order Details Drawer */}
       <Sheet open={isDetailOpen} onOpenChange={setIsDetailOpen}>
-        <SheetContent className="sm:max-w-xl w-full overflow-y-auto bg-white rounded-none border-l border-zinc-200 p-8 space-y-8">
+        <SheetContent className="sm:max-w-xl w-full overflow-y-auto bg-white text-zinc-900 rounded-none border-l border-zinc-200 p-4 sm:p-8 space-y-6 sm:space-y-8 [&_input]:bg-white [&_input]:text-zinc-900 [&_input]:placeholder:text-zinc-400">
           {selectedOrder && (
             <>
               <SheetHeader className="space-y-2 border-b border-zinc-100 pb-6">
                 <div className="text-[10px] font-mono tracking-widest text-zinc-400 uppercase">Fulfillment Matrix</div>
-                <SheetTitle className="text-2xl font-black uppercase tracking-tight">
+                <SheetTitle className="text-xl sm:text-2xl font-black uppercase tracking-tight text-zinc-900">
                   Manifest #{selectedOrder.id.substring(0, 12).toUpperCase()}
                 </SheetTitle>
               </SheetHeader>
@@ -833,7 +894,7 @@ export default function AdminOrdersPage() {
                   </div>
                   <div className="grid grid-cols-3 border-b border-zinc-100/80 pb-2">
                     <span className="text-xs font-mono uppercase text-zinc-400">Network Link</span>
-                    <span className="col-span-2 font-mono text-xs text-zinc-700">{selectedOrder.email}</span>
+                    <span className="col-span-2 font-mono text-xs text-zinc-700 break-all">{selectedOrder.email}</span>
                   </div>
                   <div className="grid grid-cols-3 border-b border-zinc-100/80 pb-2">
                     <span className="text-xs font-mono uppercase text-zinc-400">Telecom Link</span>
@@ -890,14 +951,14 @@ export default function AdminOrdersPage() {
               </div>
 
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[11px] font-mono font-bold tracking-widest uppercase text-zinc-400">
                     Allocated Line Items
                   </h3>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 text-[10px] font-mono uppercase rounded-none tracking-wider"
+                    className="h-7 text-[10px] font-mono uppercase rounded-none tracking-wider bg-white text-zinc-900"
                     onClick={() => setIsEditingItems(!isEditingItems)}
                   >
                     {isEditingItems ? (
@@ -915,7 +976,7 @@ export default function AdminOrdersPage() {
                     <div className="p-4 text-xs text-zinc-400 text-center font-mono">No products connected.</div>
                   )}
                   {selectedOrderItems.map((item) => (
-                    <div key={item.id} className="p-4 flex items-center justify-between text-sm hover:bg-zinc-50/50">
+                    <div key={item.id} className="p-3 sm:p-4 flex items-center justify-between gap-2 text-sm hover:bg-zinc-50/50">
                       <div>
                         <div className="font-bold text-zinc-900 uppercase tracking-tight">{item.products?.name}</div>
                         <div className="text-xs text-zinc-500 uppercase font-mono mt-0.5">
@@ -927,7 +988,7 @@ export default function AdminOrdersPage() {
                           QTY: {item.quantity} × {formatCurrency(item.price)}
                         </div>
                       </div>
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
                         <span className="font-bold text-zinc-900">{formatCurrency(item.price * item.quantity)}</span>
                         {isEditingItems && (
                           <Button
@@ -936,7 +997,7 @@ export default function AdminOrdersPage() {
                             className="h-8 text-xs text-red-500 hover:text-red-700 bg-red-50 rounded-none uppercase font-bold tracking-widest"
                             onClick={() => handleReturnItem(item)}
                           >
-                            Return to Stock
+                            Return
                           </Button>
                         )}
                       </div>
@@ -1004,26 +1065,22 @@ export default function AdminOrdersPage() {
                 )}
               </div>
 
-              {/* Financial & Payment Ledger (Gross, Extra Discount, Payments with Date, Auto Balance) */}
               <div className="space-y-4 pt-4 border-t border-zinc-200">
                 <h3 className="text-[11px] font-mono font-bold tracking-widest uppercase text-zinc-400">
                   Financial & Payment Ledger
                 </h3>
 
                 <div className="bg-zinc-50 border border-zinc-200 p-4 space-y-3">
-                  {/* Shipping Surcharge */}
                   <div className="flex justify-between text-xs font-mono text-zinc-500">
                     <span>Shipping Route Surcharge</span>
                     <span>{formatCurrency(selectedOrder.shipping_cost)}</span>
                   </div>
 
-                  {/* Gross Amount before extra order discount */}
                   <div className="flex justify-between text-xs font-mono text-zinc-700 font-semibold">
                     <span>Order Gross Amount</span>
                     <span>{formatCurrency(selectedOrderGrossAmount)}</span>
                   </div>
 
-                  {/* Extra Order-Level Discount Input */}
                   <div className="pt-2 border-t border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <label className="text-xs font-mono uppercase text-zinc-600">
                       Extra Discount {isEmployee && <span className="text-orange-600">(Max 200)</span>}
@@ -1058,16 +1115,14 @@ export default function AdminOrdersPage() {
                     </div>
                   </div>
 
-                  {/* Net Payable Amount */}
                   <div className="flex justify-between text-sm font-black text-zinc-900 pt-2 border-t border-zinc-200 uppercase">
                     <span>Net Ledger Amount</span>
                     <span className="font-mono">{formatCurrency(liveNetPayable)}</span>
                   </div>
                 </div>
 
-                {/* Recorded Payments & Add Payment Form */}
                 <div className="border border-zinc-200 bg-white p-4 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-500">
                       Payments Received ({savedPaymentLogs.length})
                     </span>
@@ -1078,12 +1133,11 @@ export default function AdminOrdersPage() {
                         disabled={isSavingPayment}
                         className="text-[10px] font-mono font-bold uppercase underline text-green-700 hover:text-green-900"
                       >
-                        Mark Full Balance Paid ({formatCurrency(liveBalanceDue)})
+                        Mark Full Paid ({formatCurrency(liveBalanceDue)})
                       </button>
                     )}
                   </div>
 
-                  {/* Logged Payments List */}
                   {savedPaymentLogs.length > 0 && (
                     <div className="divide-y divide-zinc-100 border border-zinc-100 bg-zinc-50/60">
                       {savedPaymentLogs.map((log) => (
@@ -1106,7 +1160,6 @@ export default function AdminOrdersPage() {
                     </div>
                   )}
 
-                  {/* Add New Payment Row */}
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
                     <div className="sm:col-span-4">
                       <Input
@@ -1145,7 +1198,6 @@ export default function AdminOrdersPage() {
                     </div>
                   </div>
 
-                  {/* Summary Totals: Total Paid & Auto-Recalculated Balance */}
                   <div className="pt-3 border-t border-zinc-200 space-y-1.5">
                     <div className="flex justify-between text-xs font-mono text-green-700 font-bold">
                       <span>Total Paid:</span>
@@ -1165,10 +1217,12 @@ export default function AdminOrdersPage() {
 
       {/* Manual Direct Order Creation Drawer */}
       <Sheet open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <SheetContent className="sm:max-w-xl w-full overflow-y-auto bg-white rounded-none border-l border-zinc-200 p-8">
+        <SheetContent className="sm:max-w-xl w-full overflow-y-auto bg-white text-zinc-900 rounded-none border-l border-zinc-200 p-4 sm:p-8 [&_input]:bg-white [&_input]:text-zinc-900 [&_input]:placeholder:text-zinc-400">
           <form onSubmit={handleCreateManualOrder} className="space-y-6">
             <SheetHeader className="space-y-1 border-b border-zinc-100 pb-4">
-              <SheetTitle className="text-2xl font-black uppercase tracking-tight">Generate Direct Order</SheetTitle>
+              <SheetTitle className="text-xl sm:text-2xl font-black uppercase tracking-tight text-zinc-900">
+                Generate Direct Order
+              </SheetTitle>
             </SheetHeader>
 
             <div className="space-y-3">
@@ -1187,7 +1241,6 @@ export default function AdminOrdersPage() {
                 )}
               </div>
 
-              {/* Live Type-to-Search Existing Customers */}
               {knownCustomers.length > 0 && (
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-400" />
@@ -1230,12 +1283,11 @@ export default function AdminOrdersPage() {
                 </div>
               )}
 
-              {/* Linked Account Confirmation Banner */}
               {linkedCustomerEmail && (
                 <div className="bg-green-50 border border-green-200 px-3 py-2 flex items-center justify-between text-xs">
                   <span className="flex items-center gap-1.5 text-green-800 font-mono text-[11px]">
                     <UserCheck className="h-3.5 w-3.5 shrink-0" />
-                    Linked to existing account ({linkedCustomerEmail})
+                    Linked ({linkedCustomerEmail})
                   </span>
                   <button
                     type="button"
@@ -1247,7 +1299,6 @@ export default function AdminOrdersPage() {
                 </div>
               )}
 
-              {/* Duplicate Email Warning if typed manually */}
               {exactEmailMatch && (
                 <div className="bg-amber-50 border border-amber-200 px-3 py-2 flex items-center justify-between text-xs">
                   <span className="text-amber-800 font-mono text-[11px]">
@@ -1344,7 +1395,6 @@ export default function AdminOrdersPage() {
                           onClick={() => {
                             if (v.stock_quantity < 1) return
 
-                            // Check total quantity already allocated against the shared parent stock source
                             const usedSharedStock = newOrderItems.reduce((sum, item) => {
                               const itemVariant = allVariants.find((av) => av.id === item.variantId)
                               if (itemVariant && itemVariant.stock_source_id === v.stock_source_id) {
@@ -1397,13 +1447,13 @@ export default function AdminOrdersPage() {
               </div>
 
               {newOrderItems.length > 0 && (
-                <div className="border border-zinc-100 divide-y divide-zinc-100 max-h-40 overflow-y-auto mt-2">
+                <div className="border border-zinc-100 divide-y divide-zinc-100 max-h-48 overflow-y-auto mt-2">
                   {newOrderItems.map((item, index) => {
                     const matchedVariant = allVariants.find((v) => v.id === item.variantId)
                     const lineTotal = (matchedVariant?.price || 0) * item.quantity - (item.discount || 0)
 
                     return (
-                      <div key={index} className="p-3 text-xs flex items-center justify-between bg-zinc-50/50">
+                      <div key={index} className="p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-zinc-50/50">
                         <div className="flex-1 pr-2">
                           <div className="font-bold text-zinc-900 uppercase">{matchedVariant?.product_name}</div>
                           <div className="text-zinc-400 uppercase text-[10px] mt-0.5">{matchedVariant?.variant_name}</div>
@@ -1412,14 +1462,14 @@ export default function AdminOrdersPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 sm:gap-3">
+                        <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
                           <div className="flex flex-col items-center">
                             <span className="text-[8px] uppercase text-zinc-400 mb-0.5">Qty</span>
                             <input
                               type="number"
                               min="1"
                               max={matchedVariant?.stock_quantity || 1}
-                              className="w-10 sm:w-12 text-center h-7 border border-zinc-200 font-mono text-xs"
+                              className="w-12 text-center h-7 border border-zinc-200 font-mono text-xs"
                               value={item.quantity}
                               onChange={(e) => {
                                 const max = matchedVariant?.stock_quantity || 1
@@ -1443,7 +1493,7 @@ export default function AdminOrdersPage() {
                               min="0"
                               max={isEmployee ? 200 : undefined}
                               placeholder="0"
-                              className="w-14 sm:w-16 text-center h-7 border border-zinc-200 font-mono text-xs"
+                              className="w-16 text-center h-7 border border-zinc-200 font-mono text-xs"
                               value={item.discount === 0 ? "" : item.discount}
                               onChange={(e) => {
                                 let val = parseFloat(e.target.value) || 0
@@ -1551,8 +1601,8 @@ export default function AdminOrdersPage() {
                 value={newOrderStatus}
                 onChange={(e) => setNewOrderStatus(e.target.value)}
               >
-                <option value="reserved">Reserve Order (DEDUCT STOCK NOW)</option>
-                <option value="draft">Save as Draft (DO NOT DEDUCT STOCK)</option>
+                <option value="reserved" className="bg-white text-zinc-900">Reserve Order (DEDUCT STOCK NOW)</option>
+                <option value="draft" className="bg-white text-zinc-900">Save as Draft (DO NOT DEDUCT STOCK)</option>
               </select>
             </div>
 
@@ -1560,7 +1610,7 @@ export default function AdminOrdersPage() {
               <Button
                 type="button"
                 variant="outline"
-                className="h-12 text-xs font-bold uppercase rounded-none tracking-widest"
+                className="h-12 text-xs font-bold uppercase rounded-none tracking-widest bg-white text-zinc-900"
                 onClick={() => setIsCreateOpen(false)}
               >
                 Cancel

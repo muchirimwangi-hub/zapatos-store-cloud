@@ -21,7 +21,6 @@ import {
   Shield
 } from "lucide-react"
 
-// Ensure these paths match your folder structure exactly
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/client"
 
@@ -101,7 +100,7 @@ export default function AdminLayout({
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="min-h-screen bg-gray-50 text-zinc-900 flex overflow-x-hidden [&_input]:bg-white [&_input]:text-zinc-900 [&_input]:placeholder:text-zinc-400 [&_textarea]:bg-white [&_textarea]:text-zinc-900 [&_textarea]:placeholder:text-zinc-400">
       {isSidebarOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-40 lg:hidden"
@@ -128,7 +127,7 @@ export default function AdminLayout({
           </button>
         </div>
 
-        <nav className="flex-1 py-6 px-3 space-y-1">
+        <nav className="flex-1 py-6 px-3 space-y-1 overflow-y-auto">
           {adminNavItems.map((item) => {
             const isActive = pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href))
             const Icon = item.icon
@@ -178,23 +177,23 @@ export default function AdminLayout({
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-h-screen">
-        <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center gap-4 sticky top-0 z-30">
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        <header className="bg-white border-b border-gray-200 px-4 sm:px-6 py-3.5 sm:py-4 flex items-center gap-3 sm:gap-4 sticky top-0 z-30">
           <button
             onClick={() => setIsSidebarOpen(true)}
-            className="lg:hidden text-gray-600 hover:text-gray-900"
+            className="lg:hidden text-gray-600 hover:text-gray-900 p-1"
           >
             <Menu className="h-5 w-5" />
           </button>
-          <div className="flex-1">
-            <h2 className="text-lg font-medium text-gray-800">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-base sm:text-lg font-medium text-gray-800 truncate">
               {adminNavItems.find(
                 (i) => i.href === pathname || (i.href !== "/admin" && pathname.startsWith(i.href))
               )?.label || "Dashboard"}
             </h2>
           </div>
         </header>
-        <main className="flex-1 p-6">{children}</main>
+        <main className="flex-1 min-w-0 p-3 sm:p-6 pb-24 lg:pb-6">{children}</main>
       </div>
     </div>
   )

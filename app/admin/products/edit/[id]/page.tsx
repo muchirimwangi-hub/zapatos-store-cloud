@@ -23,8 +23,10 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   if (!product) return notFound();
 
   return (
-    <div className="max-w-4xl mx-auto p-8">
-      <h1 className="text-2xl font-bold mb-8">{isEmployee ? "View Product:" : "Edit:"} {product.name}</h1>
+    <div className="max-w-4xl mx-auto p-1 sm:p-4 text-zinc-900">
+      <h1 className="text-xl sm:text-2xl font-bold uppercase tracking-tight text-zinc-900 mb-4 sm:mb-8">
+        {isEmployee ? "View Product:" : "Edit:"} {product.name}
+      </h1>
       
       {/* 3. Pass the isEmployee flag to the form */}
       <ProductForm productId={id} initialData={product} isEmployee={isEmployee} />

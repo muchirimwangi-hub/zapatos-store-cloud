@@ -18,7 +18,6 @@ export default function AdminProductsPage() {
       .from("products")
       .select("*, product_variants(*)")
       .order("created_at", { ascending: false })
-        console.log("SUPABASE PRODUCTS DUMP:", data);
 
     setProducts(data || [])
   }
@@ -27,46 +26,53 @@ export default function AdminProductsPage() {
     loadData()
   }, [])
 
-  // 👉 NEW: Instantly toggles a product between Active and Draft
   const handleToggleActive = async (id: string, currentStatus: boolean) => {
     const newStatus = !currentStatus;
     const supabase = createClient();
-    
-    // Optimistic UI Update (Feels instant)
+
     setProducts(products.map(p => p.id === id ? { ...p, is_active: newStatus } : p));
-    
-    // Update the Database
+
     const { error } = await supabase.from("products").update({ is_active: newStatus }).eq("id", id);
     if (error) {
       console.error("Failed to toggle status", error);
-      // Revert if it fails
       setProducts(products.map(p => p.id === id ? { ...p, is_active: currentStatus } : p));
     }
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure? This will delete the product and all variants.")) return;
-    
+
     const supabase = createClient();
-    
-    // 1. Delete variants first to avoid foreign key errors
     await supabase.from("product_variants").delete().eq("product_id", id);
-    
-    // 2. Delete the product
     await supabase.from("products").delete().eq("id", id);
-    
-    // 3. Refresh the list
     setProducts(products.filter(p => p.id !== id));
   };
 
-// 👉 NEW: Clean Multi-Word & Attribute Scanner
+  const toggleExpanded = (id: string) => {
+    const next = new Set(expandedRows);
+    next.has(id) ? next.delete(id) : next.add(id);
+    setExpandedRows(next);
+  };
+
+  const getProductUnits = (product: any) => {
+    return (product.product_variants || []).reduce((acc: number, v: any) => {
+      if (v.bundle_parent_id) {
+        for (const p of products) {
+          const parentVar = (p.product_variants || []).find((pv: any) => pv.id === v.bundle_parent_id);
+          if (parentVar) {
+            return acc + (parseInt(parentVar.stock_quantity) || 0);
+          }
+        }
+      }
+      return acc + (parseInt(v.stock_quantity) || 0);
+    }, 0);
+  };
+
   const filtered = products.filter(p => {
     if (!search.trim()) return true;
 
-    // Split the search into lowercase terms: "tshirt champagne" -> ["tshirt", "champagne"]
     const searchTerms = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
 
-    // Collect EVERY piece of text associated with this product into one giant array of strings
     const allProductText: string[] = [
       p.name || "",
       p.category || "",
@@ -74,22 +80,17 @@ export default function AdminProductsPage() {
       ...(p.product_variants || []).flatMap((v: any) => [
         v.sku || "",
         ...(v.attributes ? Object.values(v.attributes).map(val => String(val)) : []),
-        // Fallback: stringify the variant just in case Supabase nested it differently
         JSON.stringify(v)
       ])
     ];
 
-    // Combine it into one master lowercase string, removing punctuation/hyphens so "T-shirt" matches "tshirt"
     const masterString = allProductText
       .join(" ")
       .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, ""); // removes hyphens, symbols, but keeps letters/numbers
+      .replace(/[^a-z0-9\s]/g, "");
 
-    // Guarantee that EVERY word typed appears somewhere in that master string
     return searchTerms.every(term => {
       const cleanTerm = term.replace(/[^a-z0-9]/g, "");
-      
-      // Allow singular/plural flexibility (if searching "tshirt", match "tshirts")
       return masterString.includes(cleanTerm) || 
              masterString.includes(`${cleanTerm}s`) || 
              (cleanTerm.endsWith('s') && masterString.includes(cleanTerm.slice(0, -1)));
@@ -97,17 +98,106 @@ export default function AdminProductsPage() {
   });
 
   return (
-    <div className="space-y-6 p-6 max-w-7xl mx-auto">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold uppercase tracking-tight">Product Pipeline</h1>
-        <Button asChild className="rounded-none bg-black text-white hover:bg-zinc-800 font-bold uppercase tracking-widest text-xs h-11 px-6">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <h1 className="text-xl sm:text-2xl font-bold uppercase tracking-tight text-zinc-900">Product Pipeline</h1>
+        <Button asChild className="w-full sm:w-auto rounded-none bg-black text-white hover:bg-zinc-800 font-bold uppercase tracking-widest text-xs h-11 px-6">
           <Link href="/admin/products/new">Deploy New Product</Link>
         </Button>
       </div>
       
-      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter by Title or SKU String..." className="max-w-md rounded-none border-zinc-200 h-11" />
+      <Input
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Filter by Title or SKU String..."
+        className="w-full sm:max-w-md bg-white text-zinc-900 placeholder:text-zinc-400 rounded-none border-zinc-200 h-11 text-sm"
+      />
+
+      {/* MOBILE CARD LAYOUT (< md) */}
+      <div className="md:hidden space-y-3">
+        {filtered.map(product => {
+          const isActive = product.is_active !== false;
+          const totalUnits = getProductUnits(product);
+          const isExpanded = expandedRows.has(product.id);
+
+          return (
+            <div key={product.id} className="bg-white border border-gray-200 p-4 shadow-sm space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="font-bold text-sm text-zinc-900 uppercase tracking-tight leading-snug">
+                  {product.name}
+                </div>
+                <button
+                  onClick={() => handleToggleActive(product.id, isActive)}
+                  className={`shrink-0 px-3 py-1 rounded-full text-[9px] font-bold uppercase tracking-widest transition-colors ${
+                    isActive
+                      ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                      : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200'
+                  }`}
+                >
+                  {isActive ? 'Active' : 'Draft'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                <button
+                  onClick={() => toggleExpanded(product.id)}
+                  className="flex items-center gap-1.5 text-xs font-mono text-zinc-600 hover:text-black"
+                >
+                  {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  <span>{totalUnits} Units</span>
+                  <span className="text-zinc-400">({product.product_variants?.length || 0} vars)</span>
+                </button>
+
+                <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="icon" asChild className="hover:bg-zinc-100 rounded-none h-8 w-8 text-zinc-600">
+                    <Link href={`/admin/products/edit/${product.id}`}><Edit className="w-3.5 h-3.5" /></Link>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-red-500 hover:text-red-700 hover:bg-red-50 rounded-none h-8 w-8"
+                    onClick={() => handleDelete(product.id)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              {isExpanded && (
+                <div className="pt-2 border-t border-zinc-200 bg-zinc-50 p-3 space-y-2">
+                  <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-widest">Variant Sub-Matrix</div>
+                  {product.product_variants?.map((v: any) => (
+                    <div key={v.id} className="bg-white border border-zinc-200/70 p-2.5 text-xs space-y-1">
+                      <div className="font-semibold uppercase text-zinc-800">
+                        {Object.values(v.attributes || {}).join(" / ") || "Standard"}
+                      </div>
+                      <div className="font-mono text-[10px] text-zinc-400 break-all">{v.sku}</div>
+                      <div className="flex items-center justify-between pt-1 font-mono text-xs">
+                        <div>
+                          {Number(product.compare_at_price || v.compare_at_price || 0) > 0 && (
+                            <span className="line-through text-red-400 mr-2 text-[10px]">
+                              {formatCurrency(Number(product.compare_at_price || v.compare_at_price))}
+                            </span>
+                          )}
+                          <span className={Number(product.compare_at_price || v.compare_at_price || 0) > 0 ? "text-green-600 font-bold" : "text-zinc-700"}>
+                            {formatCurrency(v.price)}
+                          </span>
+                        </div>
+                        <span className={v.stock_quantity > 0 ? "text-green-600 font-bold" : "text-red-500 font-bold"}>
+                          {v.stock_quantity} IN STOCK
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
       
-      <div className="bg-white border border-gray-200 shadow-sm">
+      {/* DESKTOP TABLE LAYOUT (>= md) */}
+      <div className="hidden md:block bg-white border border-gray-200 shadow-sm overflow-x-auto">
         <table className="w-full">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200 text-left text-[11px] uppercase tracking-widest text-zinc-500 font-mono">
@@ -120,24 +210,18 @@ export default function AdminProductsPage() {
           </thead>
           <tbody className="text-sm">
             {filtered.map(product => {
-              // Safety fallback: if is_active is null in older DB rows, default to true
               const isActive = product.is_active !== false; 
               
               return (
                 <React.Fragment key={product.id}>
                   <tr className="border-b border-gray-100 hover:bg-gray-50/50 transition-colors">
                     <td className="p-4">
-                      <button onClick={() => {
-                          const next = new Set(expandedRows);
-                          next.has(product.id) ? next.delete(product.id) : next.add(product.id);
-                          setExpandedRows(next);
-                      }} className="text-zinc-400 hover:text-black transition-colors">
+                      <button onClick={() => toggleExpanded(product.id)} className="text-zinc-400 hover:text-black transition-colors">
                         {expandedRows.has(product.id) ? <ChevronUp className="w-4 h-4"/> : <ChevronDown className="w-4 h-4"/>}
                       </button>
                     </td>
                     <td className="p-4 font-bold text-zinc-900 uppercase tracking-tight">{product.name}</td>
                     
-                    {/* 👉 THE ACTIVE/DRAFT TOGGLE SWITCH */}
                     <td className="p-4 text-center">
                       <button 
                         onClick={() => handleToggleActive(product.id, isActive)}
@@ -152,21 +236,8 @@ export default function AdminProductsPage() {
                     </td>
 
                     <td className="p-4 font-mono text-zinc-600">
-  {product.product_variants?.reduce((acc: number, v: any) => {
-    // If this variant is linked to a master parent, look up the parent's stock count!
-    if (v.bundle_parent_id) {
-      // Find the parent variant across all products in state
-      for (const p of products) {
-        const parentVar = (p.product_variants || []).find((pv: any) => pv.id === v.bundle_parent_id);
-        if (parentVar) {
-          return acc + (parseInt(parentVar.stock_quantity) || 0);
-        }
-      }
-    }
-    // Otherwise, use its own local stock quantity
-    return acc + (parseInt(v.stock_quantity) || 0);
-  }, 0)} Units
-</td>
+                      {getProductUnits(product)} Units
+                    </td>
                     <td className="p-4 text-right">
                       <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="icon" asChild className="hover:bg-zinc-100 rounded-none h-8 w-8 text-zinc-500">
@@ -190,7 +261,6 @@ export default function AdminProductsPage() {
                                 <span className="ml-2 font-mono text-[10px] text-zinc-400 bg-zinc-100 px-2 py-0.5 rounded-full">{v.sku}</span>
                               </span>
                               <span className="font-mono text-zinc-600">
-                                {/* 👉 NEW: Discount Engine Display */}
                                 {Number(product.compare_at_price || v.compare_at_price || 0) > 0 && (
                                   <span className="line-through text-red-400 mr-2 text-[10px]">
                                     {formatCurrency(Number(product.compare_at_price || v.compare_at_price))}

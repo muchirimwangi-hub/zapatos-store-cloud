@@ -7,6 +7,10 @@ import { Compass, ShoppingBag, User, LayoutDashboard, Layers, Activity } from "l
 export function AppNavigation() {
   const pathname = usePathname()
 
+  if (pathname?.startsWith("/admin")) {
+    return null
+  }
+
   // Strict technical navigation pillars
   const desktopNavItems = [
     { label: "New Drops", href: "/shop" },

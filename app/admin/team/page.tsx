@@ -20,7 +20,7 @@ export default function TeamManagementPage() {
     password: "",
     perm_pricing: true,
     perm_discounts: true,
-    discount_limit: 300, // Defaulting to your KES 300 limit
+    discount_limit: 300,
     perm_inventory: true,
     perm_orders: true,
     perm_customers: false
@@ -45,7 +45,7 @@ export default function TeamManagementPage() {
 
     const formElementData = new FormData(e.currentTarget)
     
-    let result;
+    let result
     if (editingId) {
       result = await updateEmployee(null, formElementData)
     } else {
@@ -73,7 +73,7 @@ export default function TeamManagementPage() {
       password: "", 
       perm_pricing: !!perms.can_edit_pricing,
       perm_discounts: !!perms.can_edit_discounts,
-      discount_limit: Number(perms.discount_limit) || 300, // Loads their saved limit
+      discount_limit: Number(perms.discount_limit) || 300,
       perm_inventory: !!perms.can_manage_inventory,
       perm_orders: !!perms.can_process_orders,
       perm_customers: !!perms.can_view_customers,
@@ -94,19 +94,19 @@ export default function TeamManagementPage() {
   }
 
   return (
-    <div className="space-y-8 p-6 max-w-4xl mx-auto">
+    <div className="space-y-6 sm:space-y-8 max-w-4xl mx-auto text-zinc-900">
       <div className="flex justify-between items-center border-b border-zinc-200 pb-4">
         <div>
-          <h1 className="text-2xl font-bold uppercase tracking-tight">Team Protocol</h1>
-          <p className="text-sm text-zinc-500 font-mono mt-1">Provision restricted employee accounts</p>
+          <h1 className="text-xl sm:text-2xl font-bold uppercase tracking-tight text-zinc-900">Team Protocol</h1>
+          <p className="text-xs sm:text-sm text-zinc-500 font-mono mt-1">Provision restricted employee accounts</p>
         </div>
-        <Shield className="w-8 h-8 text-zinc-300" />
+        <Shield className="w-7 h-7 sm:w-8 sm:h-8 text-zinc-300 shrink-0" />
       </div>
 
       {/* CREATION & EDIT FORM */}
-      <div className="bg-white border border-gray-200 shadow-sm p-6 relative">
+      <div className="bg-white border border-gray-200 shadow-sm p-4 sm:p-6 relative">
         {editingId && (
-          <button onClick={cancelEdit} className="absolute top-6 right-6 p-2 text-zinc-400 hover:text-zinc-900 transition-colors">
+          <button onClick={cancelEdit} className="absolute top-4 right-4 sm:top-6 sm:right-6 p-2 text-zinc-400 hover:text-zinc-900 transition-colors">
             <X className="h-4 w-4" />
           </button>
         )}
@@ -161,7 +161,6 @@ export default function TeamManagementPage() {
                   </div>
                 </label>
                 
-                {/* Dynamic Limit Input */}
                 {formData.perm_discounts && (
                   <div className="ml-7 mt-2 pt-3 border-t border-zinc-200">
                     <label className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 block mb-2">Max Discount Limit (KES)</label>
@@ -204,7 +203,7 @@ export default function TeamManagementPage() {
             </div>
           </div>
 
-          <div className="pt-6">
+          <div className="pt-4 sm:pt-6">
             <Button type="submit" disabled={isDeploying} className="w-full h-12 bg-black text-white hover:bg-zinc-800 rounded-none uppercase tracking-widest text-xs font-bold transition-all">
               {isDeploying ? (
                 <span className="flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> {editingId ? "Updating..." : "Provisioning..."}</span>
@@ -219,13 +218,54 @@ export default function TeamManagementPage() {
       </div>
 
       {/* ACTIVE TEAM ROSTER */}
-      <div className="bg-white border border-gray-200 shadow-sm p-6">
-        <div className="flex items-center gap-2 mb-6">
+      <div className="bg-white border border-gray-200 shadow-sm p-4 sm:p-6">
+        <div className="flex items-center gap-2 mb-4 sm:mb-6">
           <Users className="h-4 w-4 text-zinc-400" />
           <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">Active Operatives</h2>
         </div>
+
+        {/* MOBILE CARD VIEW (< md) */}
+        <div className="md:hidden divide-y divide-zinc-100">
+          {isLoadingTeam ? (
+            <div className="py-8 text-center text-zinc-400 font-mono text-[10px] uppercase tracking-widest">
+              Loading roster...
+            </div>
+          ) : team.length === 0 ? (
+            <div className="py-8 text-center text-zinc-400 font-mono text-[10px] uppercase tracking-widest">
+              No active employees found.
+            </div>
+          ) : (
+            team.map((employee) => {
+              const perms = employee.user_metadata?.permissions || {}
+              const activePermsCount = Object.values(perms).filter(Boolean).length
+
+              return (
+                <div key={employee.id} className="py-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-black uppercase text-xs text-zinc-950 truncate">
+                      {employee.user_metadata?.name || "Unknown"}
+                    </div>
+                    <div className="text-xs text-zinc-500 truncate">{employee.email}</div>
+                    <div className="font-mono text-[10px] text-zinc-400 mt-1">
+                      {activePermsCount} Modules • Added {new Date(employee.created_at).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button onClick={() => handleEditClick(employee)} className="p-2 text-zinc-500 hover:text-blue-600 transition-colors" aria-label="Edit Profile">
+                      <Edit2 className="h-4 w-4" />
+                    </button>
+                    <button onClick={() => handleDeleteClick(employee.id)} className="p-2 text-zinc-500 hover:text-red-600 transition-colors" aria-label="Revoke Access">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
         
-        <div className="overflow-x-auto">
+        {/* DESKTOP TABLE VIEW (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm text-left whitespace-nowrap">
             <thead className="bg-zinc-50 text-[10px] font-mono uppercase tracking-widest text-zinc-500 border-b border-zinc-200">
               <tr>

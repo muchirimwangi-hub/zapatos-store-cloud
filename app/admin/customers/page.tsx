@@ -101,7 +101,6 @@ function isExcludedStatus(status: string): boolean {
 function buildCustomerProfiles(orderList: OrderRecord[]): CustomerProfile[] {
   const map = new Map<string, CustomerProfile>()
 
-  // Orders are sorted newest-first so the most recent non-empty contact info wins
   orderList.forEach((order) => {
     if (!order.email) return
     const emailKey = order.email.trim().toLowerCase()
@@ -381,7 +380,6 @@ export default function AdminCustomersPage() {
         }
       }
 
-      // Sync local orders state immediately so directory and drawer update live
       setOrders((prev) =>
         prev.map((order) => {
           if ((order.email || "").trim().toLowerCase() !== selectedCustomerEmail) {
@@ -429,11 +427,11 @@ export default function AdminCustomersPage() {
   }, [selectedYear, selectedMonth, dateFrom, dateTo])
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto px-4 py-2">
+    <div className="space-y-4 sm:space-y-6 max-w-[1600px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-black tracking-tight uppercase">Customers</h1>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-zinc-900">Customers</h1>
           <p className="text-xs font-mono text-zinc-500 mt-1 uppercase">
             Verified Directory: {searchedCustomers.length} Unique Profiles • Period: {periodBadgeLabel}
           </p>
@@ -449,7 +447,7 @@ export default function AdminCustomersPage() {
               setDateFrom("")
               setDateTo("")
             }}
-            className="h-9 text-[11px] font-mono uppercase rounded-none border-zinc-300"
+            className="h-9 text-[11px] font-mono uppercase rounded-none border-zinc-300 bg-white text-zinc-900 self-start sm:self-auto"
           >
             <X className="h-3.5 w-3.5 mr-1.5" /> Reset Date Filters
           </Button>
@@ -457,28 +455,28 @@ export default function AdminCustomersPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-zinc-200 p-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-zinc-200 p-4 sm:p-5">
           <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">Active Customers</div>
-          <div className="text-2xl font-black mt-1">{kpiStats.activeCount}</div>
+          <div className="text-xl sm:text-2xl font-black mt-1 text-zinc-900">{kpiStats.activeCount}</div>
         </div>
-        <div className="bg-white border border-zinc-200 p-5">
+        <div className="bg-white border border-zinc-200 p-4 sm:p-5">
           <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">Total Goods Value</div>
-          <div className="text-2xl font-black mt-1">{formatCurrency(kpiStats.goods)}</div>
+          <div className="text-xl sm:text-2xl font-black mt-1 text-zinc-900">{formatCurrency(kpiStats.goods)}</div>
         </div>
-        <div className="bg-white border border-zinc-200 p-5">
+        <div className="bg-white border border-zinc-200 p-4 sm:p-5">
           <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">Total Shipping</div>
-          <div className="text-2xl font-black mt-1">{formatCurrency(kpiStats.shipping)}</div>
+          <div className="text-xl sm:text-2xl font-black mt-1 text-zinc-900">{formatCurrency(kpiStats.shipping)}</div>
         </div>
-        <div className="bg-black text-white p-5">
+        <div className="bg-black text-white p-4 sm:p-5">
           <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">Total Gross Spend</div>
-          <div className="text-2xl font-black mt-1">{formatCurrency(kpiStats.gross)}</div>
+          <div className="text-xl sm:text-2xl font-black mt-1">{formatCurrency(kpiStats.gross)}</div>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white border border-zinc-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div className="md:col-span-4 space-y-1">
+      <div className="bg-white border border-zinc-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end overflow-hidden">
+        <div className="md:col-span-4 space-y-1 min-w-0">
           <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 block">
             Customer Search
           </label>
@@ -488,65 +486,65 @@ export default function AdminCustomersPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name, email, or phone..."
-              className="pl-9 bg-white rounded-none border-zinc-200 h-10 text-sm"
+              className="pl-9 bg-white text-zinc-900 placeholder:text-zinc-400 rounded-none border-zinc-200 h-10 text-sm w-full"
             />
           </div>
         </div>
 
-        <div className="md:col-span-2 space-y-1">
+        <div className="md:col-span-2 space-y-1 min-w-0">
           <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 block">Year</label>
           <select
             value={selectedYear}
             onChange={(e) => setSelectedYear(e.target.value)}
-            className="w-full h-10 border border-zinc-200 bg-white px-3 text-xs font-mono uppercase text-zinc-800 rounded-none focus:outline-none focus:border-black"
+            className="w-full min-w-0 h-10 border border-zinc-200 bg-white px-3 text-xs font-mono uppercase text-zinc-800 rounded-none focus:outline-none focus:border-black"
           >
-            <option value="all">ALL YEARS</option>
+            <option value="all" className="bg-white text-zinc-900">ALL YEARS</option>
             {availableYears.map((yr) => (
-              <option key={yr} value={yr}>
+              <option key={yr} value={yr} className="bg-white text-zinc-900">
                 {yr}
               </option>
             ))}
           </select>
         </div>
 
-        <div className="md:col-span-2 space-y-1">
+        <div className="md:col-span-2 space-y-1 min-w-0">
           <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 block">Month</label>
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="w-full h-10 border border-zinc-200 bg-white px-3 text-xs font-mono uppercase text-zinc-800 rounded-none focus:outline-none focus:border-black"
+            className="w-full min-w-0 h-10 border border-zinc-200 bg-white px-3 text-xs font-mono uppercase text-zinc-800 rounded-none focus:outline-none focus:border-black"
           >
-            <option value="all">ALL MONTHS</option>
+            <option value="all" className="bg-white text-zinc-900">ALL MONTHS</option>
             {MONTHS.map((m) => (
-              <option key={m.value} value={m.value}>
+              <option key={m.value} value={m.value} className="bg-white text-zinc-900">
                 {m.label.toUpperCase()}
               </option>
             ))}
           </select>
         </div>
 
-        <div className="md:col-span-2 space-y-1">
+        <div className="md:col-span-2 space-y-1 min-w-0">
           <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 block">From</label>
           <input
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            className="w-full h-10 border border-zinc-200 bg-white px-3 text-xs font-mono text-zinc-800 rounded-none focus:outline-none focus:border-black"
+            className="block w-full max-w-full min-w-0 h-10 border border-zinc-200 bg-white px-3 text-xs font-mono text-zinc-800 rounded-none appearance-none focus:outline-none focus:border-black"
           />
         </div>
 
-        <div className="md:col-span-2 space-y-1">
+        <div className="md:col-span-2 space-y-1 min-w-0">
           <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 block">To</label>
           <input
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            className="w-full h-10 border border-zinc-200 bg-white px-3 text-xs font-mono text-zinc-800 rounded-none focus:outline-none focus:border-black"
+            className="block w-full max-w-full min-w-0 h-10 border border-zinc-200 bg-white px-3 text-xs font-mono text-zinc-800 rounded-none appearance-none focus:outline-none focus:border-black"
           />
         </div>
       </div>
 
-      {/* Customers Table */}
+      {/* Customers Directory */}
       <div className="bg-white rounded-none border border-zinc-200 overflow-hidden shadow-sm">
         {isLoading ? (
           <div className="p-16 text-center text-xs font-mono text-gray-400 uppercase tracking-widest">
@@ -557,60 +555,95 @@ export default function AdminCustomersPage() {
             No customer records match active parameters.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-mono uppercase text-zinc-500 tracking-wider">
-                  <th className="px-6 py-4">Customer</th>
-                  <th className="px-6 py-4">Email</th>
-                  <th className="px-6 py-4 text-center">Orders</th>
-                  <th className="px-6 py-4">Goods Spend</th>
-                  <th className="px-6 py-4">Shipping</th>
-                  <th className="px-6 py-4">Total Spend</th>
-                  <th className="px-6 py-4">Last Activity</th>
-                  <th className="px-6 py-4 text-right">Ledger</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 text-sm">
-                {searchedCustomers.map((cust, idx) => (
-                  <motion.tr
-                    key={cust.email}
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: idx * 0.015 }}
-                    onClick={() => handleOpenCustomer(cust)}
-                    className="hover:bg-zinc-50/70 cursor-pointer"
-                  >
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-zinc-900">{cust.full_name}</div>
-                      <div className="text-xs font-mono text-zinc-400">{cust.phone || "No phone"}</div>
-                    </td>
-                    <td className="px-6 py-4 font-mono text-xs text-zinc-600">{cust.email}</td>
-                    <td className="px-6 py-4 text-center">
-                      <span className="inline-flex items-center justify-center min-w-[28px] h-7 px-2 bg-zinc-100 font-mono text-xs font-bold text-zinc-800">
-                        {cust.valid_order_count}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 font-mono text-xs text-zinc-700">
-                      {formatCurrency(cust.goods_spend)}
-                    </td>
-                    <td className="px-6 py-4 font-mono text-xs text-zinc-500">
-                      {formatCurrency(cust.shipping_spend)}
-                    </td>
-                    <td className="px-6 py-4 font-bold text-zinc-900">{formatCurrency(cust.total_spend)}</td>
-                    <td className="px-6 py-4 font-mono text-xs text-zinc-500">
-                      {new Date(cust.last_order_date).toLocaleDateString()}
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <Button variant="ghost" size="sm" className="h-8 text-xs font-medium text-zinc-500 rounded-none">
-                        <Eye className="h-3.5 w-3.5 mr-1.5" /> Inspect
-                      </Button>
-                    </td>
-                  </motion.tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {/* MOBILE CARD VIEW (< md) */}
+            <div className="md:hidden divide-y divide-zinc-200">
+              {searchedCustomers.map((cust) => (
+                <div
+                  key={cust.email}
+                  onClick={() => handleOpenCustomer(cust)}
+                  className="p-4 space-y-2.5 hover:bg-zinc-50 active:bg-zinc-100 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-zinc-900">{cust.full_name}</div>
+                      <div className="text-xs font-mono text-zinc-500 truncate">{cust.email}</div>
+                      <div className="text-[11px] font-mono text-zinc-400">{cust.phone || "No phone"}</div>
+                    </div>
+                    <span className="shrink-0 inline-flex items-center justify-center px-2.5 py-1 bg-zinc-100 font-mono text-[10px] font-bold uppercase text-zinc-800">
+                      {cust.valid_order_count} {cust.valid_order_count === 1 ? "Order" : "Orders"}
+                    </span>
+                  </div>
+
+                  <div className="pt-2 border-t border-zinc-100 flex items-end justify-between">
+                    <div className="text-[10px] font-mono text-zinc-400 uppercase space-y-0.5">
+                      <div>Goods: {formatCurrency(cust.goods_spend)} • Ship: {formatCurrency(cust.shipping_spend)}</div>
+                      <div>Last: {new Date(cust.last_order_date).toLocaleDateString()}</div>
+                    </div>
+                    <div className="font-black text-sm text-zinc-900">
+                      {formatCurrency(cust.total_spend)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* DESKTOP TABLE VIEW (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-mono uppercase text-zinc-500 tracking-wider">
+                    <th className="px-6 py-4">Customer</th>
+                    <th className="px-6 py-4">Email</th>
+                    <th className="px-6 py-4 text-center">Orders</th>
+                    <th className="px-6 py-4">Goods Spend</th>
+                    <th className="px-6 py-4">Shipping</th>
+                    <th className="px-6 py-4">Total Spend</th>
+                    <th className="px-6 py-4">Last Activity</th>
+                    <th className="px-6 py-4 text-right">Ledger</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 text-sm">
+                  {searchedCustomers.map((cust, idx) => (
+                    <motion.tr
+                      key={cust.email}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: idx * 0.015 }}
+                      onClick={() => handleOpenCustomer(cust)}
+                      className="hover:bg-zinc-50/70 cursor-pointer"
+                    >
+                      <td className="px-6 py-4">
+                        <div className="font-semibold text-zinc-900">{cust.full_name}</div>
+                        <div className="text-xs font-mono text-zinc-400">{cust.phone || "No phone"}</div>
+                      </td>
+                      <td className="px-6 py-4 font-mono text-xs text-zinc-600">{cust.email}</td>
+                      <td className="px-6 py-4 text-center">
+                        <span className="inline-flex items-center justify-center min-w-[28px] h-7 px-2 bg-zinc-100 font-mono text-xs font-bold text-zinc-800">
+                          {cust.valid_order_count}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 font-mono text-xs text-zinc-700">
+                        {formatCurrency(cust.goods_spend)}
+                      </td>
+                      <td className="px-6 py-4 font-mono text-xs text-zinc-500">
+                        {formatCurrency(cust.shipping_spend)}
+                      </td>
+                      <td className="px-6 py-4 font-bold text-zinc-900">{formatCurrency(cust.total_spend)}</td>
+                      <td className="px-6 py-4 font-mono text-xs text-zinc-500">
+                        {new Date(cust.last_order_date).toLocaleDateString()}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <Button variant="ghost" size="sm" className="h-8 text-xs font-medium text-zinc-500 rounded-none">
+                          <Eye className="h-3.5 w-3.5 mr-1.5" /> Inspect
+                        </Button>
+                      </td>
+                    </motion.tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -622,7 +655,7 @@ export default function AdminCustomersPage() {
           if (!open) setIsEditingCustomer(false)
         }}
       >
-        <SheetContent className="sm:max-w-xl w-full overflow-y-auto bg-white rounded-none border-l border-zinc-200 p-8 space-y-6">
+        <SheetContent className="sm:max-w-xl w-full overflow-y-auto bg-white text-zinc-900 rounded-none border-l border-zinc-200 p-4 sm:p-8 space-y-6 [&_input]:bg-white [&_input]:text-zinc-900 [&_input]:placeholder:text-zinc-400">
           {activeDrawerCustomer && (
             <>
               <SheetHeader className="space-y-3 border-b border-zinc-100 pb-6">
@@ -636,7 +669,7 @@ export default function AdminCustomersPage() {
                       variant="outline"
                       size="sm"
                       onClick={handleStartEditCustomer}
-                      className="h-7 px-2.5 text-[10px] font-mono uppercase rounded-none border-zinc-300 hover:bg-black hover:text-white"
+                      className="h-7 px-2.5 text-[10px] font-mono uppercase rounded-none border-zinc-300 bg-white text-zinc-900 hover:bg-black hover:text-white"
                     >
                       <Edit2 className="h-3 w-3 mr-1" /> Edit Details
                     </Button>
@@ -645,11 +678,11 @@ export default function AdminCustomersPage() {
 
                 {!isEditingCustomer ? (
                   <div className="space-y-1.5 text-left">
-                    <SheetTitle className="text-2xl font-black uppercase tracking-tight">
+                    <SheetTitle className="text-xl sm:text-2xl font-black uppercase tracking-tight text-zinc-900">
                       {activeDrawerCustomer.full_name}
                     </SheetTitle>
                     <div className="text-xs font-mono text-zinc-600 space-y-1 pt-1">
-                      <div>{activeDrawerCustomer.email}</div>
+                      <div className="break-all">{activeDrawerCustomer.email}</div>
                       <div>Tel: {activeDrawerCustomer.phone || "N/A"}</div>
                       <div>Location: {activeDrawerCustomer.address || "N/A"}</div>
                     </div>
@@ -663,7 +696,7 @@ export default function AdminCustomersPage() {
                       Edit Customer Contact & Location
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="text-[9px] font-mono uppercase text-zinc-400 block mb-1">
                           First Name
@@ -742,7 +775,7 @@ export default function AdminCustomersPage() {
                         size="sm"
                         disabled={isSavingCustomer}
                         onClick={handleCancelEditCustomer}
-                        className="h-8 px-3 text-[10px] font-mono uppercase rounded-none"
+                        className="h-8 px-3 text-[10px] font-mono uppercase rounded-none bg-white text-zinc-900"
                       >
                         Cancel
                       </Button>
@@ -793,13 +826,13 @@ export default function AdminCustomersPage() {
                   <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-zinc-400">
                     <ShoppingBag className="h-3 w-3" /> Orders
                   </div>
-                  <div className="text-xl font-black mt-1.5">{activeDrawerCustomer.valid_order_count}</div>
+                  <div className="text-xl font-black mt-1.5 text-zinc-900">{activeDrawerCustomer.valid_order_count}</div>
                 </div>
                 <div className="border border-zinc-200 p-3.5">
                   <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-zinc-400">
                     <Package className="h-3 w-3" /> Goods
                   </div>
-                  <div className="text-lg font-black mt-1.5">
+                  <div className="text-lg font-black mt-1.5 text-zinc-900">
                     {formatCurrency(activeDrawerCustomer.goods_spend)}
                   </div>
                 </div>
@@ -807,7 +840,7 @@ export default function AdminCustomersPage() {
                   <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-zinc-400">
                     <Truck className="h-3 w-3" /> Shipping
                   </div>
-                  <div className="text-lg font-black mt-1.5">
+                  <div className="text-lg font-black mt-1.5 text-zinc-900">
                     {formatCurrency(activeDrawerCustomer.shipping_spend)}
                   </div>
                 </div>
@@ -822,7 +855,7 @@ export default function AdminCustomersPage() {
               </div>
 
               <div className="text-[10px] font-mono uppercase text-zinc-400">
-                * Totals exclude cancelled and returned orders.
+                Totals exclude cancelled and returned orders.
               </div>
 
               {/* Order Manifest History */}
@@ -863,14 +896,14 @@ export default function AdminCustomersPage() {
                             <div className="py-3 text-xs font-mono text-zinc-400">No line items recorded.</div>
                           ) : (
                             items.map((item) => (
-                              <div key={item.id} className="py-3 flex items-center justify-between text-xs">
+                              <div key={item.id} className="py-3 flex items-center justify-between gap-2 text-xs">
                                 <div>
                                   <div className="font-bold uppercase text-zinc-900">{item.product_name}</div>
                                   <div className="font-mono text-[10px] text-zinc-500 uppercase mt-0.5">
                                     {item.variant_name} • QTY: {item.quantity} × {formatCurrency(item.price)}
                                   </div>
                                 </div>
-                                <div className="font-bold font-mono text-zinc-900">
+                                <div className="font-bold font-mono text-zinc-900 shrink-0">
                                   {formatCurrency(item.price * item.quantity)}
                                 </div>
                               </div>
@@ -878,7 +911,7 @@ export default function AdminCustomersPage() {
                           )}
                         </div>
 
-                        <div className="px-4 py-2.5 bg-zinc-50 border-t border-zinc-100 flex items-center justify-between text-xs font-mono">
+                        <div className="px-4 py-2.5 bg-zinc-50 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                           <span className="text-zinc-500">
                             Goods: <strong className="text-zinc-900">{formatCurrency(goods)}</strong>
                           </span>

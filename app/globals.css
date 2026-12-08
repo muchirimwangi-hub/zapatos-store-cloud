@@ -33,13 +33,13 @@
     --input: 240 5.9% 90%;
     --ring: 240 5.9% 10%;
     
-    --radius: 0rem; /* Hard industrial sharp corners */
+    --radius: 0rem;
   }
 
   /* AUTOMATIC DARK MODE: TACTICAL STEALTH BLACK */
   @media (prefers-color-scheme: dark) {
     :root {
-      --background: 240 10% 3.9%; /* Matte charcoal app canvas */
+      --background: 240 10% 3.9%;
       --foreground: 0 0% 98%;
       
       --card: 240 10% 3.9%;
@@ -78,15 +78,14 @@
   body {
     @apply bg-background text-foreground font-sans transition-colors duration-300 ease-in-out;
     font-feature-settings: "kern" 1, "liga" 1;
-    overscroll-behavior-y: none; /* Disables standard mobile viewport rubber-banding */
-    -webkit-tap-highlight-color: transparent; /* Seamless app-like button taps */
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
   }
   
   h1, h2, h3, h4, h5, h6 {
     @apply tracking-tighter uppercase font-black font-sans;
   }
   
-  /* Tactical minimalist custom scrollbars */
   ::-webkit-scrollbar {
     @apply w-1 h-1;
   }

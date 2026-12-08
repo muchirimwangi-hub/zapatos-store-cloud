@@ -283,57 +283,82 @@ export function ProductForm({
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-8 p-8 max-w-5xl mx-auto border border-zinc-200 dark:border-zinc-800 shadow-sm bg-white dark:bg-[#08080A]">
+    <form onSubmit={handleSave} className="space-y-6 sm:space-y-8 p-4 sm:p-8 max-w-5xl mx-auto border border-zinc-200 shadow-sm bg-white text-zinc-900">
 
       {isEmployee && (
-        <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 p-4 flex items-center gap-3 text-sm font-bold tracking-widest uppercase rounded-none">
-          <Lock className="w-5 h-5" />
+        <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 p-3 sm:p-4 flex items-center gap-3 text-xs sm:text-sm font-bold tracking-wider uppercase rounded-none">
+          <Lock className="w-5 h-5 shrink-0" />
           Read-Only Mode: You are viewing this record as an employee. Modifications are disabled.
         </div>
       )}
 
       {/* SECTION 1: IDENTITY */}
       <div className="space-y-4">
-        <div className="flex justify-between items-center border-b border-zinc-100 pb-2">
-          <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Identity</h2>
+        <div className="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-100 pb-2">
+          <h2 className="text-lg font-bold text-zinc-900">Identity</h2>
           <select 
             disabled={isEmployee}
-            className={`border px-3 py-1 text-xs font-bold uppercase tracking-widest rounded-none outline-none ${isActive ? 'bg-green-50 text-green-700 border-green-200' : 'bg-zinc-100 text-zinc-500 border-zinc-200'} ${isEmployee ? 'opacity-60 cursor-not-allowed' : ''}`} 
+            className={`border px-3 py-1.5 text-xs font-bold uppercase tracking-widest rounded-none outline-none ${isActive ? 'bg-green-50 text-green-700 border-green-200' : 'bg-zinc-100 text-zinc-600 border-zinc-200'} ${isEmployee ? 'opacity-60 cursor-not-allowed' : ''}`} 
             value={isActive ? "true" : "false"} 
             onChange={e => setIsActive(e.target.value === "true")}
           >
-            <option value="true">Live (Active)</option>
-            <option value="false">Hidden (Draft)</option>
+            <option value="true" className="bg-white text-zinc-900">Live (Active)</option>
+            <option value="false" className="bg-white text-zinc-900">Hidden (Draft)</option>
           </select>
         </div>
         
-        <div className="grid grid-cols-2 gap-4">
-          <Input disabled={isEmployee} value={name} onChange={e => setName(e.target.value)} placeholder="Product Name" className="rounded-none h-11 disabled:opacity-60" required />
-          <select disabled={isEmployee} className="border px-3 rounded-none h-11 bg-transparent disabled:opacity-60 disabled:cursor-not-allowed" value={category} onChange={e => setCategory(e.target.value)}>
-            <option value="Men">Men</option>
-            <option value="Women">Women</option>
-            <option value="Unisex">Unisex</option>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          <Input
+            disabled={isEmployee}
+            value={name}
+            onChange={e => setName(e.target.value)}
+            placeholder="Product Name"
+            className="rounded-none h-11 bg-white text-zinc-900 border-zinc-200 placeholder:text-zinc-400 disabled:opacity-60"
+            required
+          />
+          <select
+            disabled={isEmployee}
+            className="border border-zinc-200 px-3 rounded-none h-11 bg-white text-zinc-900 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+            value={category}
+            onChange={e => setCategory(e.target.value)}
+          >
+            <option value="Men" className="bg-white text-zinc-900">Men</option>
+            <option value="Women" className="bg-white text-zinc-900">Women</option>
+            <option value="Unisex" className="bg-white text-zinc-900">Unisex</option>
           </select>
         </div>
-        <textarea disabled={isEmployee} className="w-full p-3 border rounded-none min-h-[100px] bg-transparent outline-none disabled:opacity-60 disabled:bg-zinc-50" value={description} onChange={e => setDescription(e.target.value)} placeholder="Description..." />
+        <textarea
+          disabled={isEmployee}
+          className="w-full p-3 border border-zinc-200 rounded-none min-h-[100px] bg-white text-zinc-900 placeholder:text-zinc-400 text-sm outline-none focus:border-black disabled:opacity-60 disabled:bg-zinc-50"
+          value={description}
+          onChange={e => setDescription(e.target.value)}
+          placeholder="Description..."
+        />
       </div>
 
       {/* SECTION 2: DIRECT MEDIA UPLOAD */}
-      <div className="space-y-4 p-4 border border-zinc-200 bg-zinc-50 dark:bg-[#0C0C10] rounded-none">
-        <h2 className="text-lg font-bold">2. Upload Media</h2>
+      <div className="space-y-4 p-4 border border-zinc-200 bg-zinc-50 text-zinc-900 rounded-none">
+        <h2 className="text-lg font-bold text-zinc-900">2. Upload Media</h2>
         
         {!isEmployee && (
           <>
             <p className="text-xs text-zinc-500 font-mono -mt-2">Supports Images & Short Videos (Max 10MB per file)</p>
-            <div className="flex items-center gap-4">
-              <Input type="file" multiple accept="image/*, video/mp4, video/quicktime, video/webm" onChange={handleImageUpload} disabled={isUploading} className="max-w-xs cursor-pointer rounded-none bg-white" />
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+              <Input
+                type="file"
+                multiple
+                accept="image/*, video/mp4, video/quicktime, video/webm"
+                onChange={handleImageUpload}
+                disabled={isUploading}
+                className="w-full sm:max-w-xs cursor-pointer rounded-none bg-white text-zinc-900 border-zinc-200"
+              />
               {isUploading && <span className="text-xs font-mono text-zinc-500 animate-pulse">Uploading to Database...</span>}
             </div>
           </>
         )}
         
         {images.length > 0 ? (
-          <div className="flex flex-wrap gap-4 mt-4 pt-4 border-t border-zinc-200">
+          <div className="flex flex-wrap gap-3 sm:gap-4 mt-4 pt-4 border-t border-zinc-200">
             {images.filter(Boolean).map((img, i) => (
               <div key={i} className="relative w-20 h-24 border border-zinc-200 rounded-none overflow-hidden group bg-black shadow-sm">
                 
@@ -344,7 +369,12 @@ export function ProductForm({
                 )}
 
                 {!isEmployee && (
-                  <button type="button" onClick={() => setImages(images.filter((_, idx) => idx !== i))} className="absolute top-1 right-1 bg-red-500 text-white rounded-none p-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                  <button
+                    type="button"
+                    onClick={() => setImages(images.filter((_, idx) => idx !== i))}
+                    className="absolute top-1 right-1 bg-red-600 text-white rounded-none p-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity z-10"
+                    aria-label="Remove media"
+                  >
                     <X className="w-3 h-3" />
                   </button>
                 )}
@@ -358,34 +388,47 @@ export function ProductForm({
 
       {/* SECTION 3: DYNAMIC VARIANT BUILDER */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
-          <h2 className="text-lg font-bold">3. Variant Matrix</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-2">
+          <h2 className="text-lg font-bold text-zinc-900">3. Variant Matrix</h2>
           {!isEmployee && (
-            <Button type="button" variant="outline" size="sm" onClick={addOptionKey} className="rounded-none h-8 text-[10px] uppercase font-bold tracking-widest"><Plus className="w-3.5 h-3.5 mr-1"/> Add Attribute Column</Button>
+            <Button type="button" variant="outline" size="sm" onClick={addOptionKey} className="rounded-none h-8 text-[10px] uppercase font-bold tracking-widest bg-white text-zinc-900 border-zinc-300">
+              <Plus className="w-3.5 h-3.5 mr-1"/> Add Attribute Column
+            </Button>
           )}
         </div>
 
         <div className="flex gap-2 flex-wrap mb-4">
           {optionKeys.map((key, i) => (
-            <div key={i} className={`flex items-center border rounded-none overflow-hidden max-w-[150px] shadow-sm ${isEmployee ? 'opacity-70' : ''}`}>
-              <Input disabled={isEmployee} className="border-0 h-8 text-xs font-bold uppercase tracking-wider bg-zinc-100 rounded-none disabled:cursor-not-allowed" value={key} onChange={e => {
-                const newKeys = [...optionKeys]; newKeys[i] = e.target.value; setOptionKeys(newKeys);
-              }} />
+            <div key={i} className={`flex items-center border border-zinc-200 rounded-none overflow-hidden max-w-[160px] shadow-sm ${isEmployee ? 'opacity-70' : ''}`}>
+              <Input
+                disabled={isEmployee}
+                className="border-0 h-8 text-xs font-bold uppercase tracking-wider bg-zinc-100 text-zinc-900 rounded-none disabled:cursor-not-allowed"
+                value={key}
+                onChange={e => {
+                  const newKeys = [...optionKeys]; newKeys[i] = e.target.value; setOptionKeys(newKeys);
+                }}
+              />
               {!isEmployee && (
-                <button type="button" onClick={() => removeOptionKey(i)} className="px-2 h-8 bg-zinc-100 text-zinc-400 hover:text-red-500 hover:bg-red-50 transition-colors"><X className="w-3 h-3"/></button>
+                <button type="button" onClick={() => removeOptionKey(i)} className="px-2 h-8 bg-zinc-100 text-zinc-500 hover:text-red-500 hover:bg-red-50 transition-colors">
+                  <X className="w-3 h-3"/>
+                </button>
               )}
             </div>
           ))}
         </div>
 
         {variants.length > 0 && uniqueAttributeValues.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-50 p-2.5 border border-zinc-200 mb-4">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-zinc-50 p-3 border border-zinc-200 mb-4">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-widest text-zinc-500 pl-1">Filter View:</span>
-              <select className="h-8 px-2 border border-zinc-200 text-xs font-bold bg-white rounded-none outline-none focus:border-black cursor-pointer" value={variantFilter} onChange={(e) => setVariantFilter(e.target.value)}>
-                <option value="">Show All Variants</option>
+              <span className="text-xs font-bold uppercase tracking-widest text-zinc-500 shrink-0">Filter View:</span>
+              <select
+                className="flex-1 md:flex-none h-8 px-2 border border-zinc-200 text-xs font-bold bg-white text-zinc-900 rounded-none outline-none focus:border-black cursor-pointer"
+                value={variantFilter}
+                onChange={(e) => setVariantFilter(e.target.value)}
+              >
+                <option value="" className="bg-white text-zinc-900">Show All Variants</option>
                 {uniqueAttributeValues.map((val: string) => (
-                  <option key={val} value={val}>Only show: {val}</option>
+                  <option key={val} value={val} className="bg-white text-zinc-900">Only show: {val}</option>
                 ))}
               </select>
             </div>
@@ -396,18 +439,18 @@ export function ProductForm({
                 <select
                   value={bulkFindValue}
                   onChange={(e) => setBulkFindValue(e.target.value)}
-                  className="h-8 px-2 border border-zinc-200 text-xs bg-white rounded-none outline-none focus:border-black"
+                  className="h-8 px-2 border border-zinc-200 text-xs bg-white text-zinc-900 rounded-none outline-none focus:border-black"
                 >
-                  <option value="">Select value...</option>
+                  <option value="" className="bg-white text-zinc-900">Select value...</option>
                   {uniqueAttributeValues.map((val: string) => (
-                    <option key={val} value={val}>{val}</option>
+                    <option key={val} value={val} className="bg-white text-zinc-900">{val}</option>
                   ))}
                 </select>
                 <Input
                   value={bulkReplaceValue}
                   onChange={(e) => setBulkReplaceValue(e.target.value)}
                   placeholder="New name..."
-                  className="h-8 w-36 text-xs rounded-none bg-white border-zinc-200"
+                  className="h-8 w-full sm:w-36 text-xs rounded-none bg-white text-zinc-900 placeholder:text-zinc-400 border-zinc-200"
                 />
                 <Button
                   type="button"
@@ -415,7 +458,7 @@ export function ProductForm({
                   size="sm"
                   onClick={handleBulkRenameValue}
                   disabled={!bulkFindValue || !bulkReplaceValue.trim()}
-                  className="h-8 px-3 text-[10px] font-mono uppercase font-bold rounded-none border-black hover:bg-black hover:text-white"
+                  className="h-8 px-3 text-[10px] font-mono uppercase font-bold rounded-none bg-white text-zinc-900 border-black hover:bg-black hover:text-white"
                 >
                   Rename All
                 </Button>
@@ -424,7 +467,7 @@ export function ProductForm({
           </div>
         )}
 
-        <div className="space-y-2">
+        <div className="space-y-3 md:space-y-2">
           {variants.map((v: any, i: number) => {
             if (variantFilter) {
               const rowValues = Object.values(v.attributes).map(val => String(val).trim());
@@ -432,53 +475,113 @@ export function ProductForm({
             }
 
             return (
-              <div key={v.id || `new-${i}`} className={`flex flex-wrap gap-2 border border-zinc-200 p-2 pl-3 items-center bg-zinc-50 rounded-none relative ${isEmployee ? 'opacity-80' : 'group hover:border-zinc-400 transition-colors'}`}>
-                
+              <div
+                key={v.id || `new-${i}`}
+                className={`grid grid-cols-2 gap-2.5 md:flex md:flex-wrap md:gap-2 border border-zinc-200 p-3 md:p-2 md:pl-3 md:items-center bg-zinc-50 rounded-none relative ${isEmployee ? 'opacity-80' : 'group hover:border-zinc-400 transition-colors'}`}
+              >
                 {optionKeys.map(key => (
-                  <Input disabled={isEmployee} key={key} className="w-24 placeholder:text-zinc-300 rounded-none h-9 text-xs bg-white disabled:cursor-not-allowed" placeholder={key} value={v.attributes[key] || ""} onChange={e => updateVariantAttribute(i, key, e.target.value)} />
+                  <div key={key} className="min-w-0">
+                    <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5 truncate">{key}</span>
+                    <Input
+                      disabled={isEmployee}
+                      className="w-full md:w-24 placeholder:text-zinc-300 rounded-none h-9 text-xs bg-white text-zinc-900 border-zinc-200 disabled:cursor-not-allowed"
+                      placeholder={key}
+                      value={v.attributes[key] || ""}
+                      onChange={e => updateVariantAttribute(i, key, e.target.value)}
+                    />
+                  </div>
                 ))}
                 
-                {/* Automatically displays master tracksuits stock if linked */}
-                <Input 
-                  disabled={isEmployee || !!v.bundle_parent_id} 
-                  className={`w-16 rounded-none h-9 text-xs font-mono bg-white disabled:cursor-not-allowed ${v.bundle_parent_id ? 'font-bold text-green-700 bg-green-50/50 border-green-200' : ''}`} 
-                  type="number" 
-                  placeholder="Qty" 
-                  title={v.bundle_parent_id ? "Synced with Master Tracksuit Stock" : "Stock Quantity"}
-                  value={
-                    v.bundle_parent_id 
-                      ? (bundleParents.find(p => p.id === v.bundle_parent_id)?.stock_quantity ?? 0)
-                      : v.stock_quantity
-                  } 
-                  onChange={e => { 
-                    if (!v.bundle_parent_id) {
-                      const nv = [...variants]; 
-                      nv[i].stock_quantity = e.target.value; 
-                      setVariants(nv); 
-                    }
-                  }} 
-                />
+                {/* Stock Quantity */}
+                <div className="min-w-0">
+                  <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5">Stock Qty</span>
+                  <Input 
+                    disabled={isEmployee || !!v.bundle_parent_id} 
+                    className={`w-full md:w-16 rounded-none h-9 text-xs font-mono bg-white text-zinc-900 border-zinc-200 disabled:cursor-not-allowed ${v.bundle_parent_id ? 'font-bold text-green-700 bg-green-50/50 border-green-200' : ''}`} 
+                    type="number" 
+                    placeholder="Qty" 
+                    title={v.bundle_parent_id ? "Synced with Master Tracksuit Stock" : "Stock Quantity"}
+                    value={
+                      v.bundle_parent_id 
+                        ? (bundleParents.find(p => p.id === v.bundle_parent_id)?.stock_quantity ?? 0)
+                        : v.stock_quantity
+                    } 
+                    onChange={e => { 
+                      if (!v.bundle_parent_id) {
+                        const nv = [...variants]; 
+                        nv[i].stock_quantity = e.target.value; 
+                        setVariants(nv); 
+                      }
+                    }} 
+                  />
+                </div>
                 
-                <Input disabled={isEmployee} className="w-20 rounded-none h-9 text-xs font-mono bg-zinc-50 border-red-200 text-red-500 placeholder:text-red-300 disabled:cursor-not-allowed" type="number" placeholder="Orig. KES" title="Original Price (Leave 0 for no discount)" value={v.compare_at_price || ""} onChange={e => { const nv = [...variants]; nv[i].compare_at_price = e.target.value; setVariants(nv); }} />
+                {/* Compare-at Price */}
+                <div className="min-w-0">
+                  <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5">Orig. KES</span>
+                  <Input
+                    disabled={isEmployee}
+                    className="w-full md:w-20 rounded-none h-9 text-xs font-mono bg-white border-red-200 text-red-500 placeholder:text-red-300 disabled:cursor-not-allowed"
+                    type="number"
+                    placeholder="Orig. KES"
+                    title="Original Price (Leave 0 for no discount)"
+                    value={v.compare_at_price || ""}
+                    onChange={e => { const nv = [...variants]; nv[i].compare_at_price = e.target.value; setVariants(nv); }}
+                  />
+                </div>
                 
-                <Input disabled={isEmployee} className="w-20 rounded-none h-9 text-xs font-mono bg-white font-bold text-green-700 disabled:cursor-not-allowed" type="number" placeholder="Sale KES" title="Active Sale Price" value={v.price} onChange={e => { const nv = [...variants]; nv[i].price = e.target.value; setVariants(nv); }} />
+                {/* Active Sale Price */}
+                <div className="min-w-0">
+                  <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5">Sale KES</span>
+                  <Input
+                    disabled={isEmployee}
+                    className="w-full md:w-20 rounded-none h-9 text-xs font-mono bg-white border-zinc-200 font-bold text-green-700 disabled:cursor-not-allowed"
+                    type="number"
+                    placeholder="Sale KES"
+                    title="Active Sale Price"
+                    value={v.price}
+                    onChange={e => { const nv = [...variants]; nv[i].price = e.target.value; setVariants(nv); }}
+                  />
+                </div>
                 
-                <Input disabled={isEmployee} className="w-16 rounded-none h-9 text-xs font-mono bg-white border-blue-200 disabled:cursor-not-allowed" type="number" placeholder="Wt(kg)" title="Weight (kg)" value={v.weight_kg} onChange={e => { const nv = [...variants]; nv[i].weight_kg = e.target.value; setVariants(nv); }} />
+                {/* Weight (kg) */}
+                <div className="min-w-0">
+                  <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5">Weight (kg)</span>
+                  <Input
+                    disabled={isEmployee}
+                    className="w-full md:w-16 rounded-none h-9 text-xs font-mono bg-white text-zinc-900 border-blue-200 disabled:cursor-not-allowed"
+                    type="number"
+                    placeholder="Wt(kg)"
+                    title="Weight (kg)"
+                    value={v.weight_kg}
+                    onChange={e => { const nv = [...variants]; nv[i].weight_kg = e.target.value; setVariants(nv); }}
+                  />
+                </div>
                 
-                <select disabled={isEmployee} className="flex-1 min-w-[130px] border px-2 rounded-none text-xs h-9 bg-white disabled:cursor-not-allowed disabled:opacity-60" value={v.image_url} onChange={e => { const nv = [...variants]; nv[i].image_url = e.target.value; setVariants(nv); }}>
-                  <option value="">No Variant Media</option>
-                  {images.map((img, idx) => (
-                    <option key={idx} value={img}>Media {idx + 1} {isVideo(img) ? '(Video)' : '(Image)'}</option>
-                  ))}
-                </select>
+                {/* Variant Media Selector */}
+                <div className="col-span-2 md:col-span-1 md:flex-1 md:min-w-[130px] min-w-0">
+                  <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5">Variant Media</span>
+                  <select
+                    disabled={isEmployee}
+                    className="w-full border border-zinc-200 px-2 rounded-none text-xs h-9 bg-white text-zinc-900 disabled:cursor-not-allowed disabled:opacity-60"
+                    value={v.image_url}
+                    onChange={e => { const nv = [...variants]; nv[i].image_url = e.target.value; setVariants(nv); }}
+                  >
+                    <option value="" className="bg-white text-zinc-900">No Variant Media</option>
+                    {images.map((img, idx) => (
+                      <option key={idx} value={img} className="bg-white text-zinc-900">Media {idx + 1} {isVideo(img) ? '(Video)' : '(Image)'}</option>
+                    ))}
+                  </select>
+                </div>
 
                 {/* SEARCHABLE COMBOBOX FOR MASTER LINK */}
-                <div className="flex-1 min-w-[200px] relative">
+                <div className="col-span-2 md:col-span-1 md:flex-1 md:min-w-[200px] relative min-w-0">
+                  <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5">Master Link</span>
                   <input 
                     type="text"
                     disabled={isEmployee}
                     placeholder="Search Master Tracksuit..."
-                    className="w-full border px-2 rounded-none text-[10px] font-mono font-bold tracking-tight h-9 bg-white disabled:cursor-not-allowed disabled:opacity-60"
+                    className="w-full border border-zinc-200 px-2 rounded-none text-[10px] font-mono font-bold tracking-tight h-9 bg-white text-zinc-900 placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-60"
                     value={
                       bundleParents.find(p => p.id === v.bundle_parent_id)?.label || v.searchQuery || ""
                     }
@@ -498,7 +601,7 @@ export function ProductForm({
                     }}
                   />
                   {v.searchQuery !== undefined && v.searchQuery !== "" && (
-                    <div className="absolute z-50 left-0 right-0 top-full bg-white border border-black shadow-xl max-h-48 overflow-y-auto">
+                    <div className="absolute z-50 left-0 right-0 top-full bg-white text-zinc-900 border border-black shadow-xl max-h-48 overflow-y-auto">
                       <div 
                         className="p-2 text-[10px] text-red-600 font-bold cursor-pointer hover:bg-zinc-100 border-b"
                         onClick={() => {
@@ -531,7 +634,18 @@ export function ProductForm({
                 </div>
 
                 {!isEmployee && (
-                  <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded-none" onClick={() => handleRemoveVariantRow(i)}><Trash2 className="w-4 h-4" /></Button>
+                  <div className="col-span-2 md:col-span-1 flex justify-end md:block pt-1 md:pt-0 border-t md:border-t-0 border-zinc-200/70">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 md:h-9 px-2 md:w-9 md:px-0 text-zinc-500 hover:text-red-600 hover:bg-red-50 rounded-none text-[10px] font-mono uppercase"
+                      onClick={() => handleRemoveVariantRow(i)}
+                    >
+                      <Trash2 className="w-4 h-4 md:mr-0 mr-1" />
+                      <span className="md:hidden">Remove Variant</span>
+                    </Button>
+                  </div>
                 )}
               </div>
             );
@@ -539,14 +653,19 @@ export function ProductForm({
         </div>
         
         {!isEmployee && (
-          <Button type="button" variant="outline" className="rounded-none h-10 w-full border-dashed border-2 hover:border-black text-xs uppercase tracking-widest font-bold" onClick={() => setVariants([...variants, { attributes: {}, stock_quantity: 0, price: 0, compare_at_price: 0, weight_kg: 0, image_url: '', bundle_parent_id: '', searchQuery: '' }])}>
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-none h-10 w-full border-dashed border-2 border-zinc-300 bg-white text-zinc-900 hover:border-black text-xs uppercase tracking-widest font-bold"
+            onClick={() => setVariants([...variants, { attributes: {}, stock_quantity: 0, price: 0, compare_at_price: 0, weight_kg: 0, image_url: '', bundle_parent_id: '', searchQuery: '' }])}
+          >
             <Plus className="w-4 h-4 mr-2" /> Append Variant Row
           </Button>
         )}
       </div>
 
       {!isEmployee && (
-        <Button type="submit" disabled={isSaving || isUploading} className="w-full h-14 bg-black text-white hover:bg-zinc-800 rounded-none uppercase tracking-[0.2em] font-black">
+        <Button type="submit" disabled={isSaving || isUploading} className="w-full h-12 sm:h-14 bg-black text-white hover:bg-zinc-800 rounded-none uppercase tracking-[0.15em] sm:tracking-[0.2em] text-xs sm:text-sm font-black">
           {isSaving ? "Transmitting to Database..." : "Commit Apparel Record"}
         </Button>
       )}

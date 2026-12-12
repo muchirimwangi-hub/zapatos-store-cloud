@@ -4,25 +4,27 @@ import { useState, useEffect } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import Link from "next/link"
 import { motion } from "framer-motion"
-import { 
-  LayoutDashboard, 
-  Package, 
-  ShoppingCart, 
-  Users, 
-  Settings, 
-  LogOut, 
-  Menu, 
-  X, 
+import {
+  LayoutDashboard,
+  Package,
+  ShoppingCart,
+  Users,
+  Settings,
+  LogOut,
+  Menu,
+  X,
   ChevronRight,
-  Upload, 
+  Upload,
   BarChart,
   Truck,
   Trash2,
-  Shield
+  Shield,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/client"
+
+const MASTER_ADMIN_EMAIL = "admin@zapatoscave.com"
 
 const adminNavItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
@@ -31,11 +33,41 @@ const adminNavItems = [
   { href: "/admin/abandoned", label: "Abandoned Carts", icon: Trash2 },
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/logistics", label: "Logistics", icon: Truck },
-  { href: "/admin/import", label: "Data Import", icon: Upload }, 
+  { href: "/admin/import", label: "Data Import", icon: Upload },
   { href: "/admin/research", label: "Research Centre", icon: BarChart },
   { href: "/admin/team", label: "Team Protocol", icon: Shield },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ]
+
+function getDeviceSummary(): string {
+  if (typeof navigator === "undefined") return "Unknown Device"
+  const ua = navigator.userAgent
+
+  const os = /iPhone|iPad|iPod/i.test(ua)
+    ? "iOS"
+    : /Android/i.test(ua)
+    ? "Android"
+    : /Windows/i.test(ua)
+    ? "Windows"
+    : /Mac OS X/i.test(ua)
+    ? "macOS"
+    : /Linux/i.test(ua)
+    ? "Linux"
+    : "Device"
+
+  const browser = /Edg\//i.test(ua)
+    ? "Edge"
+    : /Chrome\//i.test(ua) && !/Edg\//i.test(ua)
+    ? "Chrome"
+    : /Safari\//i.test(ua) && !/Chrome\//i.test(ua)
+    ? "Safari"
+    : /Firefox\//i.test(ua)
+    ? "Firefox"
+    : "Browser"
+
+  const formFactor = /Mobi|Android|iPhone/i.test(ua) ? "Mobile" : "Desktop"
+  return `${formFactor} • ${os} (${browser})`
+}
 
 export default function AdminLayout({
   children,
@@ -46,6 +78,7 @@ export default function AdminLayout({
   const pathname = usePathname()
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [user, setUser] = useState<{ email?: string; full_name?: string } | null>(null)
+  const [isMasterAdmin, setIsMasterAdmin] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
   const isLoginPage = pathname === "/admin/login"
@@ -58,24 +91,62 @@ export default function AdminLayout({
 
     const checkAuth = async () => {
       const supabase = createClient()
-      const { data: { user: authUser } } = await supabase.auth.getUser()
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser()
 
       if (!authUser) {
         router.push("/admin/login")
         return
       }
 
+      const normalizedEmail = (authUser.email || "").trim().toLowerCase()
+      const master = normalizedEmail === MASTER_ADMIN_EMAIL
+
+      if (!master && pathname.startsWith("/admin/team")) {
+        router.replace("/admin")
+        return
+      }
+
+      const displayName =
+        authUser.user_metadata?.name ||
+        authUser.user_metadata?.full_name ||
+        authUser.email?.split("@")[0]
+
+      setIsMasterAdmin(master)
       setUser({
         email: authUser.email,
-        full_name: authUser.user_metadata?.full_name || authUser.email?.split("@")[0],
+        full_name: displayName,
       })
+
+      // Record employee login once per browser session
+      if (!master && authUser.email && typeof window !== "undefined") {
+        const sessionKey = `zc_emp_logged_${authUser.id}`
+        if (!sessionStorage.getItem(sessionKey)) {
+          sessionStorage.setItem(sessionKey, "1")
+          await supabase.from("employee_login_logs").insert({
+            user_id: authUser.id,
+            employee_email: authUser.email,
+            employee_name: displayName || "Operative",
+            event_type: "login",
+            details: `Signed in via ${pathname}`,
+            device_info: getDeviceSummary(),
+          })
+        }
+      }
+
       setIsLoading(false)
     }
 
     checkAuth()
-  }, [isLoginPage, router])
+  }, [isLoginPage, pathname, router])
 
   const handleSignOut = async () => {
+    if (typeof window !== "undefined") {
+      Object.keys(sessionStorage)
+        .filter((k) => k.startsWith("zc_emp_logged_"))
+        .forEach((k) => sessionStorage.removeItem(k))
+    }
     const supabase = createClient()
     await supabase.auth.signOut()
     router.push("/admin/login")
@@ -98,6 +169,10 @@ export default function AdminLayout({
       </div>
     )
   }
+
+  const visibleNavItems = adminNavItems.filter(
+    (item) => item.href !== "/admin/team" || isMasterAdmin
+  )
 
   return (
     <div className="min-h-screen bg-gray-50 text-zinc-900 flex overflow-x-hidden [&_input]:bg-white [&_input]:text-zinc-900 [&_input]:placeholder:text-zinc-400 [&_textarea]:bg-white [&_textarea]:text-zinc-900 [&_textarea]:placeholder:text-zinc-400">
@@ -128,8 +203,10 @@ export default function AdminLayout({
         </div>
 
         <nav className="flex-1 py-6 px-3 space-y-1 overflow-y-auto">
-          {adminNavItems.map((item) => {
-            const isActive = pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href))
+          {visibleNavItems.map((item) => {
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/admin" && pathname.startsWith(item.href))
             const Icon = item.icon
 
             return (
@@ -187,8 +264,10 @@ export default function AdminLayout({
           </button>
           <div className="flex-1 min-w-0">
             <h2 className="text-base sm:text-lg font-medium text-gray-800 truncate">
-              {adminNavItems.find(
-                (i) => i.href === pathname || (i.href !== "/admin" && pathname.startsWith(i.href))
+              {visibleNavItems.find(
+                (i) =>
+                  i.href === pathname ||
+                  (i.href !== "/admin" && pathname.startsWith(i.href))
               )?.label || "Dashboard"}
             </h2>
           </div>

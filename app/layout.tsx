@@ -5,6 +5,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next"
 import "./globals.css"
 import { cn } from "@/lib/utils"
 import { AppNavigation } from "@/components/shop/AppNavigation"
+import { HolidaySeasonOverlay } from "@/components/HolidaySeasonOverlay"
 import Script from 'next/script'
 
 const montserrat = Montserrat({
@@ -150,6 +151,9 @@ export default function RootLayout({
 
         {/* Dynamic Nav Shell Component */}
         <AppNavigation />
+
+        {/* Lightweight Seasonal 2D/3D Holiday & New Year Layer */}
+        <HolidaySeasonOverlay />
 
         {/* Main Content Area */}
         <main className="flex-1 w-full">

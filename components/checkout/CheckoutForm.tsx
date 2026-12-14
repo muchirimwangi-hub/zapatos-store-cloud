@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { useCartStore } from "@/lib/store/cart-store"
+import { calculateHolidayDiscount } from "@/lib/holiday-promo"
 
 export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
   const supabase = createClient()
@@ -24,9 +25,19 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
   const [createAccount, setCreateAccount] = useState(false)
   const [password, setPassword] = useState("")
 
-  // 4. Processing States
+  // 4. Processing & Preview States
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [intasendLoaded, setIntasendLoaded] = useState(false)
+  const [previewPromo, setPreviewPromo] = useState<"christmas" | "newyear" | null>(null)
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search).get("holiday")
+      if (q === "christmas" || q === "newyear") {
+        setPreviewPromo(q)
+      }
+    }
+  }, [])
 
   // FETCH LIVE RATES FROM SUPABASE
   useEffect(() => {
@@ -34,7 +45,7 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
       const { data } = await supabase.from("shipping_rates").select("*").eq("is_active", true).order("name", { ascending: true })
       if (data && data.length > 0) {
         setShippingRates(data)
-        setSelectedLocationId(data[0].id) // Auto-select the first available option
+        setSelectedLocationId(data[0].id)
       }
     }
     fetchRates()
@@ -71,10 +82,14 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
     }));
   }, [cartItems]);
 
-  // Aggregate Calculations
+  // Aggregate Calculations + Automatic 20% Holiday Discount (Dec 25 & Jan 1)
   const subtotal = useMemo(() => {
     return normalizedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0)
   }, [normalizedItems])
+
+  const { promo, discountAmount, discountedSubtotal } = useMemo(() => {
+    return calculateHolidayDiscount(subtotal, new Date(), previewPromo)
+  }, [subtotal, previewPromo])
 
   const totalWeightKg = useMemo(() => {
     return normalizedItems.reduce((sum, item) => sum + (item.weight_kg * item.quantity), 0)
@@ -96,7 +111,7 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
     return basePrice
   }, [activeShippingLocation, totalWeightKg])
 
-  const totalCost = subtotal + shippingCost
+  const totalCost = discountedSubtotal + shippingCost
 
   // Transaction Processing Engine
   const handlePlaceOrder = async (e: React.FormEvent) => {
@@ -142,7 +157,7 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
         order_id: orderRecord.id,
         product_id: item.id.includes("-") ? null : item.id, 
         quantity: item.quantity,
-        price: item.price
+        price: promo.isActive ? Math.round(item.price * (1 - promo.discountRate)) : item.price
       }))
 
       const { error: itemsInsertError } = await supabase
@@ -170,7 +185,7 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
       })
 
       // Step D: Listen to transaction authorization streams
-      intasendInstance.on("COMPLETE", async (results: any) => {
+      intasendInstance.on("COMPLETE", async () => {
         await supabase
           .from("orders")
           .update({ status: "processing" })
@@ -188,7 +203,7 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
         window.location.href = "/shop"
       })
 
-      intasendInstance.on("FAILED", async (results: any) => {
+      intasendInstance.on("FAILED", async () => {
         await supabase
           .from("orders")
           .update({ status: "failed" })
@@ -271,6 +286,12 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
       {/* RIGHT COLUMN: Summary Balance Display */}
       <div className="lg:col-span-5 bg-white p-8 border border-black/5 h-fit space-y-6">
         <h2 className="text-[10px] font-bold uppercase tracking-[0.3em] border-b pb-4">Bag Summary</h2>
+
+        {promo.isActive && (
+          <div className="bg-zinc-950 text-white border border-[#B8936D]/60 px-3.5 py-2.5 text-[10px] font-mono uppercase tracking-widest">
+            {promo.shortBadge}
+          </div>
+        )}
         
         <div className="space-y-4 max-h-60 overflow-y-auto pr-2">
           {normalizedItems.map((item) => (
@@ -291,6 +312,12 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
             <span>Subtotal</span>
             <span>Ksh {subtotal.toLocaleString()}</span>
           </div>
+          {promo.isActive && (
+            <div className="flex justify-between text-emerald-600 font-semibold">
+              <span>{promo.label} (-20%)</span>
+              <span>- Ksh {discountAmount.toLocaleString()}</span>
+            </div>
+          )}
           <div className="flex justify-between text-zinc-500">
             <span>Shipping Logistics Total ({totalWeightKg.toFixed(2)} kg)</span>
             <span>Ksh {shippingCost.toLocaleString()}</span>
@@ -302,7 +329,14 @@ export default function CheckoutForm({ cartItems }: { cartItems: any[] }) {
           <hr className="border-zinc-100 pt-1" />
           <div className="flex justify-between font-bold text-sm text-zinc-900 pt-1">
             <span>Grand Total</span>
-            <span>Ksh {totalCost.toLocaleString()}</span>
+            <span>
+              {promo.isActive && (
+                <span className="line-through text-zinc-400 font-normal mr-2">
+                  Ksh {(subtotal + shippingCost).toLocaleString()}
+                </span>
+              )}
+              Ksh {totalCost.toLocaleString()}
+            </span>
           </div>
         </div>
 

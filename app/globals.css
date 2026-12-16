@@ -74,6 +74,10 @@
   * {
     @apply border-border;
   }
+
+  html {
+    scrollbar-width: auto;
+  }
   
   body {
     @apply bg-background text-foreground font-sans transition-colors duration-300 ease-in-out;
@@ -87,15 +91,15 @@
   }
   
   ::-webkit-scrollbar {
-    @apply w-1 h-1;
+    @apply w-3 h-3;
   }
   
   ::-webkit-scrollbar-track {
-    @apply bg-transparent;
+    @apply bg-zinc-100 dark:bg-zinc-950;
   }
   
   ::-webkit-scrollbar-thumb {
-    @apply bg-zinc-200 dark:bg-zinc-800 rounded-none;
+    @apply bg-zinc-800 dark:bg-zinc-600 rounded-full border-2 border-solid border-zinc-100 dark:border-zinc-950 hover:bg-zinc-950 dark:hover:bg-zinc-400;
   }
 }
 

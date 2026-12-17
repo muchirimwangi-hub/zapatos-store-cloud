@@ -7,7 +7,7 @@ export interface Product {
   price: number;
   compare_at_price?: number;
   stock_quantity: number;
-  images: any; 
+  images: any;
   category: string;
   subcategory?: string;
   brand?: string;
@@ -18,12 +18,30 @@ export interface Product {
   ingredients?: string[];
   personality_tags?: string[];
   sku?: string;
+  weight_kg?: number;
   created_at?: string;
 }
 
-// This structure matches your Checkout and Store logic perfectly
-export interface CartItem {
+export interface CartVariantMeta {
   id: string;
+  price?: number | string | null;
+  weight_kg?: number | string | null;
+  stock_quantity?: number | string | null;
+  effective_stock?: number | string | null;
+  image_url?: string | null;
+  attributes?: Record<string, string> | null;
+  bundle_parent_id?: string | null;
+}
+
+export interface CartItem {
+  /** Always product_variants.id (UUID) when a variant is selected. */
+  id: string;
+  variant_id?: string;
   product: Product;
   quantity: number;
+  selectedOptions?: Record<string, string>;
+  weight_kg?: number;
+  stock_quantity?: number;
+  price?: number;
+  image_url?: string;
 }

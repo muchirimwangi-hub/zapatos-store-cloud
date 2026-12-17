@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import Image from "next/image" 
+import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { useCartStore } from "@/lib/store/cart-store"
 import { useRouter } from "next/navigation"
@@ -27,22 +27,21 @@ export default function ProductDisplay({ product, variants }: { product: any; va
   const { addItem } = useCartStore();
   const router = useRouter()
 
-  // 👉 UPGRADED: Safely extracts parent stock whether Supabase returns an object or an array
   const getEffectiveStock = (variant: any) => {
     if (!variant) return 0;
-    
-    // If it has a parent bundle link
-    if (variant.bundle_parent_id) {
-      if (Array.isArray(variant.parent)) {
-        return Number(variant.parent[0]?.stock_quantity) || 0;
-      }
-      if (variant.parent && typeof variant.parent === 'object') {
-        return Number(variant.parent.stock_quantity) || 0;
-      }
+
+    if (typeof variant.effective_stock === 'number') {
+      return Math.max(0, variant.effective_stock);
     }
-    
-    // Fallback to local stock
-    return Number(variant.stock_quantity) || 0;
+
+    if (Array.isArray(variant.bundle_children) && variant.bundle_children.length >= 2) {
+      return Math.max(
+        0,
+        Math.min(...variant.bundle_children.map((c: any) => Number(c.stock_quantity) || 0))
+      );
+    }
+
+    return Math.max(0, Number(variant.stock_quantity) || 0);
   };
 
   const optionGroups = useMemo(() => {
@@ -72,7 +71,7 @@ export default function ProductDisplay({ product, variants }: { product: any; va
     return initial;
   });
 
-  // 👉 ROBUST VARIANT FINDER: Ignores case and whitespace mismatches
+  // ROBUST VARIANT FINDER: Ignores case and whitespace mismatches
   const selectedVariant = useMemo(() => {
     return variants?.find(v => {
       if (!v.attributes) return false;
@@ -100,7 +99,16 @@ export default function ProductDisplay({ product, variants }: { product: any; va
     const effectiveStock = getEffectiveStock(selectedVariant);
     if (!selectedVariant || effectiveStock <= 0) return;
     setIsAdding(true);
-    addItem(product, 1, selectedOptions);
+    addItem(product, 1, selectedOptions, {
+      id: selectedVariant.id || selectedVariant.variant_id,
+      price: selectedVariant.price,
+      weight_kg: selectedVariant.weight_kg,
+      stock_quantity: selectedVariant.stock_quantity,
+      effective_stock: effectiveStock,
+      image_url: cleanImageUrl(selectedVariant.image_url) || null,
+      attributes: selectedVariant.attributes || selectedOptions,
+      bundle_parent_id: selectedVariant.bundle_parent_id || null,
+    });
     router.push("/cart");
   };
 
@@ -116,27 +124,26 @@ export default function ProductDisplay({ product, variants }: { product: any; va
         return a.localeCompare(b);
       });
     }
-    return arr.sort(); 
+    return arr.sort();
   };
 
-  // Calculate real active stock for the button
   const activeEffectiveStock = getEffectiveStock(selectedVariant);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-12 max-w-6xl mx-auto px-6 py-12 text-zinc-900 dark:text-zinc-100 items-start">
-      
+
       {/* LEFT COLUMN: NIKE-STYLE THUMBNAIL GALLERY */}
       <div className="flex flex-col-reverse md:flex-row gap-4 w-full md:h-[calc(100vh-120px)] md:sticky md:top-28">
-        
+
         {/* THUMBNAILS */}
         <div className="flex md:flex-col gap-3 overflow-x-auto md:overflow-y-auto w-full md:w-20 shrink-0 snap-x md:snap-y scrollbar-hide pb-2 md:pb-0 md:h-full">
           {displayImages.map((img: string, idx: number) => (
-            <button 
-              key={idx} 
+            <button
+              key={idx}
               onClick={() => setActiveImageIdx(idx)}
               className={`relative shrink-0 snap-center w-20 md:w-full aspect-[4/5] rounded-md overflow-hidden transition-all duration-200 border-2 ${
-                activeImageIdx === idx 
-                  ? 'border-black dark:border-white opacity-100' 
+                activeImageIdx === idx
+                  ? 'border-black dark:border-white opacity-100'
                   : 'border-transparent opacity-50 hover:opacity-100'
               }`}
             >
@@ -161,7 +168,7 @@ export default function ProductDisplay({ product, variants }: { product: any; va
 
       {/* RIGHT COLUMN: STICKY PRODUCT DETAILS */}
       <div className="sticky top-28 space-y-10 h-[calc(100vh-120px)] overflow-y-auto pb-12 pr-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-        
+
         {/* Title & Price */}
         <div className="space-y-2">
           <h1 className="text-3xl md:text-4xl font-black uppercase tracking-tighter">{product.name}</h1>
@@ -182,29 +189,29 @@ export default function ProductDisplay({ product, variants }: { product: any; va
                   {sortedValues.map(val => {
                     const isActive = selectedOptions[name] === val;
                     const isAvailable = variants?.some(v => {
-      if (!v.attributes) return false;
-      const hypotheticalSelection = { ...selectedOptions, [name]: val };
-      
-      const isMatch = Object.entries(hypotheticalSelection).every(([selectedKey, selectedVal]) => {
-        const matchingKey = Object.keys(v.attributes).find(
-          k => k.toLowerCase() === selectedKey.toLowerCase()
-        );
-        if (!matchingKey) return false;
-        const vVal = v.attributes[matchingKey];
-        return String(vVal).trim().toLowerCase() === String(selectedVal).trim().toLowerCase();
-      });
+                      if (!v.attributes) return false;
+                      const hypotheticalSelection = { ...selectedOptions, [name]: val };
 
-      const effectiveStock = getEffectiveStock(v);
-      return isMatch && effectiveStock > 0;
-    });
+                      const isMatch = Object.entries(hypotheticalSelection).every(([selectedKey, selectedVal]) => {
+                        const matchingKey = Object.keys(v.attributes).find(
+                          k => k.toLowerCase() === selectedKey.toLowerCase()
+                        );
+                        if (!matchingKey) return false;
+                        const vVal = v.attributes[matchingKey];
+                        return String(vVal).trim().toLowerCase() === String(selectedVal).trim().toLowerCase();
+                      });
+
+                      const effectiveStock = getEffectiveStock(v);
+                      return isMatch && effectiveStock > 0;
+                    });
 
                     return (
-                      <button 
+                      <button
                         key={val}
                         onClick={() => setSelectedOptions(prev => ({ ...prev, [name]: val }))}
-                        className={`px-6 py-3 border text-[10px] font-bold uppercase tracking-wider transition-all duration-300 
-                          ${isActive 
-                            ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white' 
+                        className={`px-6 py-3 border text-[10px] font-bold uppercase tracking-wider transition-all duration-300
+                          ${isActive
+                            ? 'bg-black text-white border-black dark:bg-white dark:text-black dark:border-white'
                             : 'bg-transparent text-zinc-600 border-zinc-200 dark:text-zinc-400 dark:border-zinc-800 hover:border-zinc-400'
                           }
                           ${!isAvailable ? 'opacity-30 line-through decoration-2' : ''}
@@ -222,7 +229,7 @@ export default function ProductDisplay({ product, variants }: { product: any; va
 
         {/* Add to Bag */}
         <div className="pt-2">
-          <Button 
+          <Button
             className={`w-full h-14 uppercase tracking-[0.25em] text-xs font-black rounded-none transition-transform active:scale-95 ${
               (!selectedVariant || activeEffectiveStock <= 0) ? 'opacity-50 cursor-not-allowed' : ''
             }`}

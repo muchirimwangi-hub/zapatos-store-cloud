@@ -41,6 +41,14 @@ export async function GET() {
 
   const allVariants = variants || []
 
+  const childrenByParentId = new Map<string, any[]>()
+  for (const v of allVariants) {
+    if (!v.bundle_parent_id) continue
+    const list = childrenByParentId.get(v.bundle_parent_id) || []
+    list.push(v)
+    childrenByParentId.set(v.bundle_parent_id, list)
+  }
+
   const itemsXml = (products || [])
     .filter((p: any) => Boolean(p.slug) && Boolean(p.name))
     .map((product: any) => {
@@ -54,11 +62,14 @@ export async function GET() {
       if (minPrice <= 0) return ''
 
       const totalStock = prodVariants.reduce((sum: number, v: any) => {
-        if (v.bundle_parent_id) {
-          const parent = allVariants.find((pv: any) => pv.id === v.bundle_parent_id)
-          return sum + (parent ? Number(parent.stock_quantity) || 0 : 0)
+        const children = childrenByParentId.get(v.id)
+        if (children && children.length >= 2) {
+          return (
+            sum +
+            Math.max(0, Math.min(...children.map((c: any) => Number(c.stock_quantity) || 0)))
+          )
         }
-        return sum + (Number(v.stock_quantity) || 0)
+        return sum + Math.max(0, Number(v.stock_quantity) || 0)
       }, 0)
 
       let imageUrl = `${BASE_URL}/icon.jpeg`

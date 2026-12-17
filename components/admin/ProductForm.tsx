@@ -26,23 +26,48 @@ export function ProductForm({
   const [images, setImages] = useState<string[]>(initialData?.images || []);
   const [deletedVariantIds, setDeletedVariantIds] = useState<string[]>([]);
   
-  // Stores label AND stock_quantity for master synchronization
-  const [bundleParents, setBundleParents] = useState<{id: string, label: string, stock_quantity: number}[]>([]);
+  // Stores label, physical stock_quantity, and bundle_parent_id for component -> parent MIN calculation
+  const [bundleParents, setBundleParents] = useState<
+    { id: string; label: string; stock_quantity: number; bundle_parent_id: string | null }[]
+  >([]);
+  const [derivedStockByParentId, setDerivedStockByParentId] = useState(
+  () => new Map<string, number>()
+);
 
   useEffect(() => {
     const fetchBundleParents = async () => {
       const supabase = createClient();
-      const { data } = await supabase.from('products').select('id, name, product_variants(id, sku, attributes, stock_quantity)');
-      if (data) {
-        const parents = data.flatMap(p => 
-          (p.product_variants || []).map((pv: any) => ({
-            id: pv.id,
-            label: `${p.name} - ${pv.attributes ? Object.values(pv.attributes).join(' / ') : pv.sku}`,
-            stock_quantity: pv.stock_quantity || 0
-          }))
-        );
-        setBundleParents(parents);
+      const { data } = await supabase
+        .from('products')
+        .select('id, name, product_variants(id, sku, attributes, stock_quantity, bundle_parent_id)');
+
+      if (!data) return;
+
+      const allRows = data.flatMap((p) =>
+        (p.product_variants || []).map((pv: any) => ({
+          id: pv.id,
+          label: `${p.name} - ${pv.attributes ? Object.values(pv.attributes).join(' / ') : pv.sku}`,
+          stock_quantity: Number(pv.stock_quantity) || 0,
+          bundle_parent_id: pv.bundle_parent_id || null,
+        }))
+      );
+      setBundleParents(allRows);
+
+      const childrenMap = new Map<string, number[]>();
+      for (const row of allRows) {
+        if (!row.bundle_parent_id) continue;
+        const list = childrenMap.get(row.bundle_parent_id) || [];
+        list.push(row.stock_quantity);
+        childrenMap.set(row.bundle_parent_id, list);
       }
+
+      const derived = new Map<string, number>();
+      for (const [parentId, stocks] of childrenMap.entries()) {
+        if (stocks.length >= 2) {
+          derived.set(parentId, Math.max(0, Math.min(...stocks)));
+        }
+      }
+      setDerivedStockByParentId(derived);
     };
     fetchBundleParents();
   }, []);
@@ -218,19 +243,25 @@ export function ProductForm({
     }
 
     // 2. Update existing variants in place and verify row update succeeded
+    // Skip overwriting stock_quantity on derived bundle parent rows (computed from children MIN)
     const existingVariants = variants.filter((v: any) => Boolean(v.id));
     for (const v of existingVariants) {
+      const isDerivedParent = Boolean(v.id && derivedStockByParentId.has(v.id));
+      const updatePayload: Record<string, any> = {
+        attributes: v.attributes,
+        image_url: v.image_url || "",
+        price: parseFloat(v.price) || 0,
+        compare_at_price: parseFloat(v.compare_at_price) || 0,
+        weight_kg: parseFloat(v.weight_kg) || 0,
+        bundle_parent_id: v.bundle_parent_id || null,
+      };
+      if (!isDerivedParent) {
+        updatePayload.stock_quantity = parseInt(v.stock_quantity) || 0;
+      }
+
       const { data: updatedRows, error: updErr } = await supabase
         .from("product_variants")
-        .update({
-          attributes: v.attributes,
-          stock_quantity: parseInt(v.stock_quantity) || 0,
-          image_url: v.image_url || "",
-          price: parseFloat(v.price) || 0,
-          compare_at_price: parseFloat(v.compare_at_price) || 0,
-          weight_kg: parseFloat(v.weight_kg) || 0,
-          bundle_parent_id: v.bundle_parent_id || null,
-        })
+        .update(updatePayload)
         .eq("id", v.id)
         .select("id");
 
@@ -474,6 +505,8 @@ export function ProductForm({
               if (!rowValues.includes(variantFilter)) return null;
             }
 
+            const isDerivedParent = Boolean(v.id && derivedStockByParentId.has(v.id));
+
             return (
               <div
                 key={v.id || `new-${i}`}
@@ -492,22 +525,28 @@ export function ProductForm({
                   </div>
                 ))}
                 
-                {/* Stock Quantity */}
+                {/* Stock Quantity: components are editable; bundle parents show read-only MIN */}
                 <div className="min-w-0">
-                  <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5">Stock Qty</span>
+                  <span className="md:hidden text-[9px] font-mono uppercase text-zinc-400 block mb-0.5">
+                    Stock Qty{isDerivedParent ? " (MIN)" : ""}
+                  </span>
                   <Input 
-                    disabled={isEmployee || !!v.bundle_parent_id} 
-                    className={`w-full md:w-16 rounded-none h-9 text-xs font-mono bg-white text-zinc-900 border-zinc-200 disabled:cursor-not-allowed ${v.bundle_parent_id ? 'font-bold text-green-700 bg-green-50/50 border-green-200' : ''}`} 
+                    disabled={isEmployee || isDerivedParent} 
+                    className={`w-full md:w-16 rounded-none h-9 text-xs font-mono bg-white text-zinc-900 border-zinc-200 disabled:cursor-not-allowed ${
+                      isDerivedParent ? 'font-bold text-green-700 bg-green-50/50 border-green-200' : ''
+                    }`} 
                     type="number" 
                     placeholder="Qty" 
-                    title={v.bundle_parent_id ? "Synced with Master Tracksuit Stock" : "Stock Quantity"}
-                    value={
-                      v.bundle_parent_id 
-                        ? (bundleParents.find(p => p.id === v.bundle_parent_id)?.stock_quantity ?? 0)
-                        : v.stock_quantity
-                    } 
+                    title={
+                      isDerivedParent
+                        ? "Auto-calculated MIN of linked components (edit Jacket/Jogger stock instead)"
+                        : v.bundle_parent_id
+                          ? "Component physical stock (feeds parent Tracksuit MIN)"
+                          : "Stock Quantity"
+                    }
+                    value={isDerivedParent ? (derivedStockByParentId.get(v.id) ?? 0) : v.stock_quantity} 
                     onChange={e => { 
-                      if (!v.bundle_parent_id) {
+                      if (!isDerivedParent) {
                         const nv = [...variants]; 
                         nv[i].stock_quantity = e.target.value; 
                         setVariants(nv); 

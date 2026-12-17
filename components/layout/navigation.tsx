@@ -25,34 +25,8 @@ export default function Navigation() {
   const [authUser, setAuthUser] = useState<{ email?: string; full_name?: string } | null>(null)
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
-  
+
   const itemCount = useCartStore((state) => state.getItemCount())
-  const addItem = useCartStore((state) => state.addItem)
-
-  useEffect(() => {
-    const handleVariantCartAddition = (event: Event) => {
-      const customEvent = event as CustomEvent
-      const payload = customEvent.detail
-
-      if (!payload) return
-
-      const formattedProductMock = {
-        id: payload.variantId || payload.productId, 
-        name: payload.name,
-        price: payload.price,
-        images: [payload.image], 
-        slug: payload.sku,
-        brand: "Zapatos Cave",
-        selectedOptions: payload.selectedOptions 
-      }
-
-      addItem(formattedProductMock as any)
-      setIsCartOpen(true)
-    }
-
-    window.addEventListener("zapatos-add-to-cart", handleVariantCartAddition)
-    return () => window.removeEventListener("zapatos-add-to-cart", handleVariantCartAddition)
-  }, [addItem])
 
   useEffect(() => {
     setIsMounted(true)
@@ -188,10 +162,10 @@ export default function Navigation() {
             </nav>
 
             <div className="flex items-center space-x-4">
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="rounded-none relative text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900" 
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-none relative text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900"
                 onClick={() => setIsCartOpen(true)}
               >
                 <ShoppingBag className="h-5 w-5 stroke-[1.5]" />
@@ -205,14 +179,14 @@ export default function Navigation() {
               <div className="relative hidden sm:block" ref={userMenuRef}>
                 {authUser ? (
                   <div className="relative">
-                    <button 
-                      onClick={() => setIsUserMenuOpen(!isUserMenuOpen)} 
+                    <button
+                      onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
                       className="flex items-center gap-1 text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors font-medium text-xs uppercase tracking-wider"
                     >
                       <User className="h-5 w-5 stroke-[1.5]" />
                       <ChevronDown className="h-3 w-3 opacity-50" />
                     </button>
-                    
+
                     <AnimatePresence>
                       {isUserMenuOpen && (
                         <motion.div

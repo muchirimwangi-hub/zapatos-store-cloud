@@ -59,9 +59,11 @@ interface ProductVariantSelection {
   product_name: string
   variant_name: string
   price: number
-  stock_quantity: number
+  stock_quantity: number      // sellable qty (MIN of children for bundle parents)
+  raw_stock_quantity: number  // actual DB stock_quantity on this row
   bundle_parent_id: string | null
-  stock_source_id: string
+  component_ids: string[]     // linked child IDs for parents; [id] otherwise
+  is_bundle_parent: boolean
 }
 
 interface ManualOrderLineItem {
@@ -204,37 +206,126 @@ export default function AdminOrdersPage() {
       .from("product_variants")
       .select(`id, product_id, price, stock_quantity, bundle_parent_id, attributes, products(name)`)
 
-    if (data) {
-      const stockLookup = new Map<string, number>()
-      data.forEach((v: any) => {
-        stockLookup.set(v.id, Number(v.stock_quantity) || 0)
-      })
+    if (!data) return
 
-      const formatted: ProductVariantSelection[] = data.map((v: any) => {
-        const parentId = v.bundle_parent_id || null
-        const resolvedStock =
-          parentId && stockLookup.has(parentId)
-            ? stockLookup.get(parentId)!
-            : Number(v.stock_quantity) || 0
+    const childrenByParent = new Map<string, any[]>()
+    data.forEach((v: any) => {
+      if (!v.bundle_parent_id) return
+      const list = childrenByParent.get(v.bundle_parent_id) || []
+      list.push(v)
+      childrenByParent.set(v.bundle_parent_id, list)
+    })
 
-        return {
-          id: v.id,
-          product_id: v.product_id,
-          product_name: v.products?.name || "Unknown Product",
-          variant_name: v.attributes ? Object.values(v.attributes).join(" / ") : "Standard",
-          price: v.price,
-          stock_quantity: resolvedStock,
-          bundle_parent_id: parentId,
-          stock_source_id: parentId || v.id,
-        }
-      })
-      setAllVariants(formatted)
-    }
+    const formatted: ProductVariantSelection[] = data.map((v: any) => {
+      const children = childrenByParent.get(v.id) || []
+      const isBundleParent = children.length >= 2
+      const rawStock = Math.max(0, Number(v.stock_quantity) || 0)
+      const resolvedStock = isBundleParent
+        ? Math.max(0, Math.min(...children.map((c: any) => Number(c.stock_quantity) || 0)))
+        : rawStock
+
+      return {
+        id: v.id,
+        product_id: v.product_id,
+        product_name: v.products?.name || "Unknown Product",
+        variant_name: v.attributes ? Object.values(v.attributes).join(" / ") : "Standard",
+        price: v.price,
+        stock_quantity: resolvedStock,
+        raw_stock_quantity: rawStock,
+        bundle_parent_id: v.bundle_parent_id || null,
+        component_ids: isBundleParent ? children.map((c: any) => c.id) : [v.id],
+        is_bundle_parent: isBundleParent,
+      }
+    })
+    setAllVariants(formatted)
   }
 
   const loadShippingRates = async () => {
     const { data } = await supabase.from("shipping_rates").select("*").order("name", { ascending: true })
     if (data) setShippingRates(data)
+  }
+
+  // Adjust each physical component row independently using fresh DB values
+  // and keep any affected parent's cached stock_quantity synced to MIN(children)
+  const adjustComponentStocks = async (deltas: Map<string, number>) => {
+    const ids = Array.from(deltas.keys())
+    if (ids.length === 0) return
+
+    const { data: currentRows, error: readErr } = await supabase
+      .from("product_variants")
+      .select("id, stock_quantity, bundle_parent_id")
+      .in("id", ids)
+
+    if (readErr || !currentRows) {
+      alert(`Failed to read stock levels: ${readErr?.message || "Unknown error"}`)
+      return
+    }
+
+    const affectedParents = new Set<string>()
+    for (const row of currentRows) {
+      const delta = deltas.get(row.id) || 0
+      const nextStock = Math.max(0, (Number(row.stock_quantity) || 0) + delta)
+      const { error: updErr } = await supabase
+        .from("product_variants")
+        .update({ stock_quantity: nextStock })
+        .eq("id", row.id)
+
+      if (updErr) {
+        alert(`Failed to update variant stock: ${updErr.message}`)
+        continue
+      }
+
+      if (row.bundle_parent_id) {
+        affectedParents.add(row.bundle_parent_id)
+      }
+    }
+
+    if (affectedParents.size > 0) {
+      const parentIds = Array.from(affectedParents)
+      const { data: siblingRows } = await supabase
+        .from("product_variants")
+        .select("stock_quantity, bundle_parent_id")
+        .in("bundle_parent_id", parentIds)
+
+      const grouped = new Map<string, number[]>()
+      for (const s of siblingRows || []) {
+        if (!s.bundle_parent_id) continue
+        const list = grouped.get(s.bundle_parent_id) || []
+        list.push(Math.max(0, Number(s.stock_quantity) || 0))
+        grouped.set(s.bundle_parent_id, list)
+      }
+
+      for (const [parentId, stocks] of grouped.entries()) {
+        if (stocks.length >= 2) {
+          await supabase
+            .from("product_variants")
+            .update({ stock_quantity: Math.min(...stocks) })
+            .eq("id", parentId)
+        }
+      }
+    }
+  }
+
+  // Validates total demand across shared components (e.g., Tracksuit + standalone Jacket in one order)
+  const checkComponentAvailability = (items: ManualOrderLineItem[]): string | null => {
+    const usedByComponent = new Map<string, number>()
+    for (const item of items) {
+      if (item.isCustom || !item.variantId) continue
+      const match = allVariants.find((v) => v.id === item.variantId)
+      if (!match) continue
+      for (const compId of match.component_ids) {
+        usedByComponent.set(compId, (usedByComponent.get(compId) || 0) + item.quantity)
+      }
+    }
+
+    for (const [compId, needed] of usedByComponent.entries()) {
+      const comp = allVariants.find((v) => v.id === compId)
+      const available = comp?.raw_stock_quantity ?? 0
+      if (needed > available) {
+        return `Insufficient stock for ${comp?.product_name || "item"} (${comp?.variant_name || ""}): need ${needed}, only ${available} in stock.`
+      }
+    }
+    return null
   }
 
   useEffect(() => {
@@ -537,20 +628,12 @@ export default function AdminOrdersPage() {
 
     if (item.product_variant_id) {
       const catalogMatch = allVariants.find((v) => v.id === item.product_variant_id)
-      const targetStockId = catalogMatch?.stock_source_id || item.product_variant_id
-
-      const { data: variant } = await supabase
-        .from("product_variants")
-        .select("stock_quantity")
-        .eq("id", targetStockId)
-        .single()
-
-      if (variant) {
-        await supabase
-          .from("product_variants")
-          .update({ stock_quantity: (Number(variant.stock_quantity) || 0) + item.quantity })
-          .eq("id", targetStockId)
+      const targetIds = catalogMatch?.component_ids || [item.product_variant_id]
+      const deltas = new Map<string, number>()
+      for (const id of targetIds) {
+        deltas.set(id, (deltas.get(id) || 0) + item.quantity)
       }
+      await adjustComponentStocks(deltas)
     }
 
     const activeDiscount = Number(selectedOrder.discount_amount) || 0
@@ -570,11 +653,11 @@ export default function AdminOrdersPage() {
     const target = allVariants.find((v) => v.id === variantId)
     if (!target || target.stock_quantity < 1) return alert("Item out of stock.")
 
-    const targetStockId = target.stock_source_id
-    await supabase
-      .from("product_variants")
-      .update({ stock_quantity: Math.max(0, target.stock_quantity - 1) })
-      .eq("id", targetStockId)
+    const deltas = new Map<string, number>()
+    for (const id of target.component_ids) {
+      deltas.set(id, (deltas.get(id) || 0) - 1)
+    }
+    await adjustComponentStocks(deltas)
 
     const { data, error } = await supabase
       .from("order_items")
@@ -624,6 +707,11 @@ export default function AdminOrdersPage() {
       if (exceedsLimit) {
         return alert("Security Protocol: Employees cannot authorize discounts greater than 200 KSH per item.")
       }
+    }
+
+    if (newOrderStatus !== "draft") {
+      const stockError = checkComponentAvailability(newOrderItems)
+      if (stockError) return alert(stockError)
     }
 
     const calculatedSubtotal = newOrderItems.reduce((acc, item) => {
@@ -706,29 +794,16 @@ export default function AdminOrdersPage() {
     }
 
     if (newOrderStatus !== "draft") {
-      const stockDeductions = new Map<string, { currentStock: number; deductQty: number }>()
+      const deltas = new Map<string, number>()
       for (const item of newOrderItems) {
         if (item.isCustom || !item.variantId) continue
         const match = allVariants.find((v) => v.id === item.variantId)
-        if (match) {
-          const existing = stockDeductions.get(match.stock_source_id)
-          if (existing) {
-            existing.deductQty += item.quantity
-          } else {
-            stockDeductions.set(match.stock_source_id, {
-              currentStock: match.stock_quantity,
-              deductQty: item.quantity,
-            })
-          }
+        if (!match) continue
+        for (const compId of match.component_ids) {
+          deltas.set(compId, (deltas.get(compId) || 0) - item.quantity)
         }
       }
-
-      for (const [sourceVariantId, info] of stockDeductions.entries()) {
-        await supabase
-          .from("product_variants")
-          .update({ stock_quantity: Math.max(0, info.currentStock - info.deductQty) })
-          .eq("id", sourceVariantId)
-      }
+      await adjustComponentStocks(deltas)
     }
 
     handleClearLinkedCustomer()
@@ -1131,9 +1206,14 @@ export default function AdminOrdersPage() {
                               <div>
                                 <span className="font-bold uppercase">{v.product_name}</span>{" "}
                                 <span className="text-zinc-500 font-mono text-[10px]">({v.variant_name})</span>
-                                {v.bundle_parent_id && (
+                                {v.is_bundle_parent && (
+                                  <span className="ml-1.5 text-[9px] font-mono uppercase bg-green-50 text-green-700 border border-green-200 px-1.5 py-0.5">
+                                    Bundle (MIN)
+                                  </span>
+                                )}
+                                {!v.is_bundle_parent && v.bundle_parent_id && (
                                   <span className="ml-1.5 text-[9px] font-mono uppercase bg-zinc-100 text-zinc-600 px-1.5 py-0.5">
-                                    Bundle
+                                    Component
                                   </span>
                                 )}
                               </div>
@@ -1551,42 +1631,34 @@ export default function AdminOrdersPage() {
                           onClick={() => {
                             if (v.stock_quantity < 1) return
 
-                            const usedSharedStock = newOrderItems.reduce((sum, item) => {
-                              if (item.isCustom || !item.variantId) return sum
-                              const itemVariant = allVariants.find((av) => av.id === item.variantId)
-                              if (itemVariant && itemVariant.stock_source_id === v.stock_source_id) {
-                                return sum + item.quantity
-                              }
-                              return sum
-                            }, 0)
-
-                            if (usedSharedStock >= v.stock_quantity) {
-                              return alert("Cannot exceed available stock.")
-                            }
-
                             const exists = newOrderItems.find((i) => !i.isCustom && i.variantId === v.id)
-                            if (exists) {
-                              setNewOrderItems((prev) =>
-                                prev.map((i) =>
+                            const candidateItems = exists
+                              ? newOrderItems.map((i) =>
                                   !i.isCustom && i.variantId === v.id ? { ...i, quantity: i.quantity + 1 } : i
                                 )
-                              )
-                            } else {
-                              setNewOrderItems((prev) => [
-                                ...prev,
-                                { uid: `cat-${v.id}`, isCustom: false, variantId: v.id, quantity: 1, discount: 0 },
-                              ])
-                            }
+                              : [
+                                  ...newOrderItems,
+                                  { uid: `cat-${v.id}`, isCustom: false, variantId: v.id, quantity: 1, discount: 0 },
+                                ]
 
+                            const stockError = checkComponentAvailability(candidateItems)
+                            if (stockError) return alert(stockError)
+
+                            setNewOrderItems(candidateItems)
                             setVariantSearchQuery("")
                           }}
                         >
                           <div>
                             <span className="font-bold uppercase">{v.product_name}</span>{" "}
                             <span className="text-zinc-500 font-mono text-[10px]">({v.variant_name})</span>
-                            {v.bundle_parent_id && (
+                            {v.is_bundle_parent && (
+                              <span className="ml-1.5 text-[9px] font-mono uppercase bg-green-50 text-green-700 border border-green-200 px-1.5 py-0.5">
+                                Bundle (MIN)
+                              </span>
+                            )}
+                            {!v.is_bundle_parent && v.bundle_parent_id && (
                               <span className="ml-1.5 text-[9px] font-mono uppercase bg-zinc-100 text-zinc-600 px-1.5 py-0.5">
-                                Bundle
+                                Component
                               </span>
                             )}
                           </div>
@@ -1648,16 +1720,22 @@ export default function AdminOrdersPage() {
                               className="w-12 text-center h-7 border border-zinc-200 font-mono text-xs"
                               value={item.quantity}
                               onChange={(e) => {
-                                let val = parseInt(e.target.value) || 1
+                                let val = Math.max(1, parseInt(e.target.value) || 1)
                                 if (!item.isCustom) {
                                   const max = matchedVariant?.stock_quantity || 1
                                   if (val > max) val = max
                                 }
-                                setNewOrderItems((prev) =>
-                                  prev.map((i) =>
-                                    i.uid === item.uid ? { ...i, quantity: Math.max(1, val) } : i
-                                  )
+                                const candidateItems = newOrderItems.map((i) =>
+                                  i.uid === item.uid ? { ...i, quantity: val } : i
                                 )
+                                if (!item.isCustom && newOrderStatus !== "draft") {
+                                  const stockError = checkComponentAvailability(candidateItems)
+                                  if (stockError) {
+                                    alert(stockError)
+                                    return
+                                  }
+                                }
+                                setNewOrderItems(candidateItems)
                               }}
                             />
                           </div>

@@ -1,11 +1,16 @@
 "use client"
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useMemo } from "react"
 import { ChevronDown, ChevronUp, ArrowUp, ArrowDown, Edit, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/lib/supabase/client"
 import { formatCurrency } from "@/lib/utils"
+
+function parseStock(value: unknown): number {
+  const parsed = parseInt(String(value ?? 0), 10)
+  return Number.isNaN(parsed) ? 0 : parsed
+}
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<any[]>([])
@@ -31,12 +36,20 @@ export default function AdminProductsPage() {
     const newStatus = !currentStatus
     const supabase = createClient()
 
-    setProducts(products.map((p) => (p.id === id ? { ...p, is_active: newStatus } : p)))
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, is_active: newStatus } : p))
+    )
 
-    const { error } = await supabase.from("products").update({ is_active: newStatus }).eq("id", id)
+    const { error } = await supabase
+      .from("products")
+      .update({ is_active: newStatus })
+      .eq("id", id)
+
     if (error) {
       console.error("Failed to toggle status", error)
-      setProducts(products.map((p) => (p.id === id ? { ...p, is_active: currentStatus } : p)))
+      setProducts((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, is_active: currentStatus } : p))
+      )
     }
   }
 
@@ -46,33 +59,56 @@ export default function AdminProductsPage() {
     const supabase = createClient()
     await supabase.from("product_variants").delete().eq("product_id", id)
     await supabase.from("products").delete().eq("id", id)
-    setProducts(products.filter((p) => p.id !== id))
+    setProducts((prev) => prev.filter((p) => p.id !== id))
   }
 
   const toggleExpanded = (id: string) => {
-    const next = new Set(expandedRows)
-    next.has(id) ? next.delete(id) : next.add(id)
-    setExpandedRows(next)
+    setExpandedRows((prev) => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
   }
 
   const handleSortDirection = (direction: "asc" | "desc") => {
     setInventorySort((prev) => (prev === direction ? "default" : direction))
   }
 
-  const getProductUnits = (product: any) => {
-    return (product.product_variants || []).reduce((acc: number, v: any) => {
-      if (v.bundle_parent_id) {
-        for (const p of products) {
-          const parentVar = (p.product_variants || []).find(
-            (pv: any) => pv.id === v.bundle_parent_id
-          )
-          if (parentVar) {
-            return acc + (parseInt(parentVar.stock_quantity) || 0)
-          }
+  const childrenByParentId = useMemo(() => {
+    const map = new Map<string, any[]>()
+    for (const p of products) {
+      for (const v of p.product_variants || []) {
+        if (v.bundle_parent_id) {
+          const list = map.get(v.bundle_parent_id) || []
+          list.push(v)
+          map.set(v.bundle_parent_id, list)
         }
       }
-      return acc + (parseInt(v.stock_quantity) || 0)
-    }, 0)
+    }
+    return map
+  }, [products])
+
+  const getVariantStockInfo = (v: any): { stock: number; isDerived: boolean } => {
+    const children = childrenByParentId.get(v.id)
+    // Bundle parent (Tracksuit) = bottleneck of its linked components (Jacket + Jogger)
+    if (children && children.length >= 2) {
+      return {
+        stock: Math.min(...children.map((c: any) => parseStock(c.stock_quantity))),
+        isDerived: true,
+      }
+    }
+    // Standalone items (Jackets, Joggers, etc.) always use their own physical stock
+    return {
+      stock: parseStock(v.stock_quantity),
+      isDerived: false,
+    }
+  }
+
+  const getProductUnits = (product: any) => {
+    return (product.product_variants || []).reduce(
+      (acc: number, v: any) => acc + getVariantStockInfo(v).stock,
+      0
+    )
   }
 
   const filtered = products.filter((p) => {
@@ -239,46 +275,58 @@ export default function AdminProductsPage() {
                   <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-widest">
                     Variant Sub-Matrix
                   </div>
-                  {product.product_variants?.map((v: any) => (
-                    <div
-                      key={v.id}
-                      className="bg-white border border-zinc-200/70 p-2.5 text-xs space-y-1"
-                    >
-                      <div className="font-semibold uppercase text-zinc-800">
-                        {Object.values(v.attributes || {}).join(" / ") || "Standard"}
-                      </div>
-                      <div className="font-mono text-[10px] text-zinc-400 break-all">{v.sku}</div>
-                      <div className="flex items-center justify-between pt-1 font-mono text-xs">
-                        <div>
-                          {Number(product.compare_at_price || v.compare_at_price || 0) > 0 && (
-                            <span className="line-through text-red-400 mr-2 text-[10px]">
-                              {formatCurrency(
-                                Number(product.compare_at_price || v.compare_at_price)
-                              )}
+                  {product.product_variants?.map((v: any) => {
+                    const { stock, isDerived } = getVariantStockInfo(v)
+                    const comparePrice = Number(
+                      product.compare_at_price || v.compare_at_price || 0
+                    )
+
+                    return (
+                      <div
+                        key={v.id}
+                        className="bg-white border border-zinc-200/70 p-2.5 text-xs space-y-1"
+                      >
+                        <div className="font-semibold uppercase text-zinc-800">
+                          {Object.values(v.attributes || {}).join(" / ") || "Standard"}
+                        </div>
+                        <div className="font-mono text-[10px] text-zinc-400 break-all">
+                          {v.sku}
+                        </div>
+                        <div className="flex items-center justify-between pt-1 font-mono text-xs">
+                          <div>
+                            {comparePrice > 0 && (
+                              <span className="line-through text-red-400 mr-2 text-[10px]">
+                                {formatCurrency(comparePrice)}
+                              </span>
+                            )}
+                            <span
+                              className={
+                                comparePrice > 0
+                                  ? "text-green-600 font-bold"
+                                  : "text-zinc-700"
+                              }
+                            >
+                              {formatCurrency(v.price)}
                             </span>
-                          )}
+                          </div>
                           <span
                             className={
-                              Number(product.compare_at_price || v.compare_at_price || 0) > 0
+                              stock > 0
                                 ? "text-green-600 font-bold"
-                                : "text-zinc-700"
+                                : "text-red-500 font-bold"
                             }
                           >
-                            {formatCurrency(v.price)}
+                            {stock} IN STOCK
+                            {isDerived && (
+                              <span className="ml-1 text-[9px] font-normal text-zinc-400">
+                                (MIN)
+                              </span>
+                            )}
                           </span>
                         </div>
-                        <span
-                          className={
-                            v.stock_quantity > 0
-                              ? "text-green-600 font-bold"
-                              : "text-red-500 font-bold"
-                          }
-                        >
-                          {v.stock_quantity} IN STOCK
-                        </span>
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -399,48 +447,55 @@ export default function AdminProductsPage() {
                           <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-widest mb-3">
                             Variant Sub-Matrix
                           </div>
-                          {product.product_variants?.map((v: any) => (
-                            <div
-                              key={v.id}
-                              className="flex justify-between items-center py-2 border-b border-zinc-200/50 last:border-0 text-xs hover:bg-white px-3 rounded transition-colors"
-                            >
-                              <span className="font-semibold uppercase tracking-wide text-zinc-700">
-                                {Object.values(v.attributes || {}).join(" / ")}
-                                <span className="ml-2 font-mono text-[10px] text-zinc-400 bg-zinc-100 px-2 py-0.5 rounded-full">
-                                  {v.sku}
+                          {product.product_variants?.map((v: any) => {
+                            const { stock, isDerived } = getVariantStockInfo(v)
+                            const comparePrice = Number(
+                              product.compare_at_price || v.compare_at_price || 0
+                            )
+
+                            return (
+                              <div
+                                key={v.id}
+                                className="flex justify-between items-center py-2 border-b border-zinc-200/50 last:border-0 text-xs hover:bg-white px-3 rounded transition-colors"
+                              >
+                                <span className="font-semibold uppercase tracking-wide text-zinc-700">
+                                  {Object.values(v.attributes || {}).join(" / ") || "Standard"}
+                                  <span className="ml-2 font-mono text-[10px] text-zinc-400 bg-zinc-100 px-2 py-0.5 rounded-full">
+                                    {v.sku}
+                                  </span>
                                 </span>
-                              </span>
-                              <span className="font-mono text-zinc-600">
-                                {Number(product.compare_at_price || v.compare_at_price || 0) >
-                                  0 && (
-                                  <span className="line-through text-red-400 mr-2 text-[10px]">
-                                    {formatCurrency(
-                                      Number(product.compare_at_price || v.compare_at_price)
+                                <span className="font-mono text-zinc-600">
+                                  {comparePrice > 0 && (
+                                    <span className="line-through text-red-400 mr-2 text-[10px]">
+                                      {formatCurrency(comparePrice)}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={
+                                      comparePrice > 0 ? "text-green-600 font-bold" : ""
+                                    }
+                                  >
+                                    {formatCurrency(v.price)}
+                                  </span>
+                                  <span className="mx-2 text-zinc-300">|</span>
+                                  <span
+                                    className={
+                                      stock > 0
+                                        ? "text-green-600 font-bold"
+                                        : "text-red-500 font-bold"
+                                    }
+                                  >
+                                    {stock} IN STOCK
+                                    {isDerived && (
+                                      <span className="ml-1 text-[9px] font-normal text-zinc-400">
+                                        (MIN)
+                                      </span>
                                     )}
                                   </span>
-                                )}
-                                <span
-                                  className={
-                                    Number(product.compare_at_price || v.compare_at_price || 0) > 0
-                                      ? "text-green-600 font-bold"
-                                      : ""
-                                  }
-                                >
-                                  {formatCurrency(v.price)}
                                 </span>
-                                <span className="mx-2 text-zinc-300">|</span>
-                                <span
-                                  className={
-                                    v.stock_quantity > 0
-                                      ? "text-green-600 font-bold"
-                                      : "text-red-500 font-bold"
-                                  }
-                                >
-                                  {v.stock_quantity} IN STOCK
-                                </span>
-                              </span>
-                            </div>
-                          ))}
+                              </div>
+                            )
+                          })}
                         </div>
                       </td>
                     </tr>

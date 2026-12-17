@@ -12,6 +12,9 @@ interface CartDrawerProps {
   onClose: () => void
 }
 
+const isVideo = (url?: string) =>
+  Boolean(url && /\.(mp4|webm|ogg|mov)$/i.test(url))
+
 export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
   const { items, updateQuantity, removeItem, getTotal, getItemCount } = useCartStore()
 
@@ -64,8 +67,8 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                   <p className="text-xs text-zinc-400 dark:text-zinc-500 max-w-[240px] mx-auto leading-relaxed mb-6">
                     No items have been assigned to your active checkout selection.
                   </p>
-                  <Button 
-                    onClick={onClose} 
+                  <Button
+                    onClick={onClose}
                     className="bg-black dark:bg-white text-white dark:text-black hover:bg-zinc-800 dark:hover:bg-zinc-200 rounded-none text-xs font-black tracking-widest px-8 py-5 uppercase transition-transform active:scale-95"
                     asChild
                   >
@@ -77,8 +80,16 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
               ) : (
                 <div className="space-y-6 relative z-10">
                   {items.map((item) => {
-                    {/* FIXED: Read dynamic options exclusively from the cart item structure wrapper to satisfy static lint rules */}
-                    const activeOptions = (item as any).selectedOptions || {};
+                    const activeOptions = item.selectedOptions || {};
+                    const maxStock = Math.max(
+                      0,
+                      Number(item.stock_quantity ?? item.product.stock_quantity) || 0
+                    );
+                    const unitPrice = Number(item.price ?? item.product.price) || 0;
+                    const thumbUrl =
+                      item.image_url && !isVideo(item.image_url)
+                        ? item.image_url
+                        : getProductImageUrl(item.product);
 
                     return (
                       <motion.div
@@ -98,7 +109,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                         >
                           <div
                             className="w-full h-full bg-cover bg-center grayscale dark:brightness-[0.8]"
-                            style={{ backgroundImage: `url('${getProductImageUrl(item.product)}')` }}
+                            style={{ backgroundImage: `url('${thumbUrl}')` }}
                           />
                         </Link>
 
@@ -112,7 +123,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                             >
                               {item.product.name}
                             </Link>
-                            
+
                             {/* Dynamic attributes loop */}
                             {Object.keys(activeOptions).length > 0 && (
                               <div className="flex flex-wrap gap-x-2 text-[10px] font-mono uppercase text-zinc-400 dark:text-zinc-600">
@@ -139,7 +150,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                 </span>
                                 <button
                                   onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                  disabled={item.quantity >= item.product.stock_quantity}
+                                  disabled={maxStock > 0 && item.quantity >= maxStock}
                                   className="p-1.5 text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors disabled:opacity-20"
                                   aria-label="Increase item parameter count"
                                 >
@@ -158,7 +169,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                             {/* Specific Entry Aggregate Calculation */}
                             <div className="text-right pl-2">
                               <p className="text-xs font-bold text-zinc-950 dark:text-white">
-                                {formatCurrency(item.product.price * item.quantity)}
+                                {formatCurrency(unitPrice * item.quantity)}
                               </p>
                             </div>
                           </div>
@@ -183,10 +194,10 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                 </p>
 
                 <div className="space-y-2 pt-2">
-                  <Button 
-                    size="lg" 
-                    className="w-full bg-black dark:bg-white text-white dark:text-black hover:bg-zinc-800 dark:hover:bg-zinc-200 rounded-none h-14 text-xs font-black tracking-[0.25em] uppercase transition-transform active:scale-95 flex items-center justify-center gap-2" 
-                    onClick={onClose} 
+                  <Button
+                    size="lg"
+                    className="w-full bg-black dark:bg-white text-white dark:text-black hover:bg-zinc-800 dark:hover:bg-zinc-200 rounded-none h-14 text-xs font-black tracking-[0.25em] uppercase transition-transform active:scale-95 flex items-center justify-center gap-2"
+                    onClick={onClose}
                     asChild
                   >
                     <Link href="/checkout">

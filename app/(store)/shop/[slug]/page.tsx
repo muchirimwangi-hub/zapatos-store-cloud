@@ -139,19 +139,35 @@ export default async function ProductPage({ params }: ProductPageProps) {
     .eq('product_id', product.id)
     .order('sku', { ascending: true })
 
-  const { data: allVariants } = await supabase
-    .from('product_variants')
-    .select('id, stock_quantity')
+  const variantIds = (variants || []).map((v: any) => v.id)
+
+  const { data: childVariants } = variantIds.length > 0
+    ? await supabase
+        .from('product_variants')
+        .select('id, stock_quantity, bundle_parent_id')
+        .in('bundle_parent_id', variantIds)
+    : { data: [] }
+
+  const childrenByParentId = new Map<string, Array<{ id: string; stock_quantity: number }>>()
+  for (const cv of childVariants || []) {
+    if (!cv.bundle_parent_id) continue
+    const list = childrenByParentId.get(cv.bundle_parent_id) || []
+    list.push({ id: cv.id, stock_quantity: Number(cv.stock_quantity) || 0 })
+    childrenByParentId.set(cv.bundle_parent_id, list)
+  }
 
   const enrichedVariants = (variants || []).map((v: any) => {
-    if (v.bundle_parent_id && allVariants) {
-      const parentMatch = allVariants.find((pv: any) => pv.id === v.bundle_parent_id)
-      return {
-        ...v,
-        parent: parentMatch ? [parentMatch] : [],
-      }
+    const children = childrenByParentId.get(v.id) || []
+    const effective_stock =
+      children.length >= 2
+        ? Math.max(0, Math.min(...children.map((c) => c.stock_quantity)))
+        : Math.max(0, Number(v.stock_quantity) || 0)
+
+    return {
+      ...v,
+      bundle_children: children,
+      effective_stock,
     }
-    return v
   })
 
   const prices = enrichedVariants
@@ -160,13 +176,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const lowPrice = prices.length > 0 ? Math.min(...prices) : Number(product.price) || 0
   const highPrice = prices.length > 0 ? Math.max(...prices) : lowPrice
 
-  const totalStock = enrichedVariants.reduce((sum: number, v: any) => {
-    const effectiveQty =
-      v.bundle_parent_id && Array.isArray(v.parent) && v.parent[0]
-        ? Number(v.parent[0].stock_quantity) || 0
-        : Number(v.stock_quantity) || 0
-    return sum + effectiveQty
-  }, 0)
+  const totalStock = enrichedVariants.reduce(
+    (sum: number, v: any) => sum + (Number(v.effective_stock) || 0),
+    0
+  )
 
   const { sizes, colors } = formatAttributeValues(enrichedVariants)
   const productUrl = `${BASE_URL}/shop/${slug}`

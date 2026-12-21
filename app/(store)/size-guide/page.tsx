@@ -1,16 +1,18 @@
 import React from "react"
+import type { Metadata } from "next"
+import { SITE_CONFIG } from "@/lib/site-config"
 
-export const metadata = {
-  title: "Size Guide | Zapatos Cave",
-  description: "Detailed size measurements for Zapatos Cave premium training systems, apparel, and accessories.",
+export const metadata: Metadata = {
+  title: "Size Guide – Apparel & Accessories Measurements",
+  description:
+    "Detailed inch measurements for Zapatos Cave Dri-Fit t-shirts, polos, jackets, joggers, leggings, crop tops, and gym accessories.",
+  alternates: { canonical: `${SITE_CONFIG.url}/size-guide` },
 }
 
 export default function SizeGuide() {
   return (
     <div className="w-full bg-white dark:bg-[#08080A] transition-colors duration-500 pt-32 pb-20 md:pb-8 min-h-screen">
       <div className="max-w-6xl mx-auto px-6 lg:px-12">
-        
-        {/* HEADER */}
         <div className="text-center mb-20">
           <h1 className="tracking-[0.5em] uppercase font-black text-zinc-950 dark:text-white text-2xl md:text-3xl">
             Size Guide
@@ -22,11 +24,9 @@ export default function SizeGuide() {
         </div>
 
         <div className="space-y-20 max-w-4xl mx-auto">
-          
-          {/* MEN'S & UNISEX T-SHIRTS & POLOS */}
           <section>
             <h2 className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold text-zinc-400 dark:text-zinc-600 mb-6 border-b border-zinc-100 dark:border-zinc-900 pb-3">
-              Men's & Unisex T-Shirts & Polos
+              Men's &amp; Unisex T-Shirts &amp; Polos
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left whitespace-nowrap">
@@ -51,17 +51,16 @@ export default function SizeGuide() {
             </div>
           </section>
 
-          {/* MEN'S JACKETS */}
           <section>
             <h2 className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold text-zinc-400 dark:text-zinc-600 mb-6 border-b border-zinc-100 dark:border-zinc-900 pb-3">
-              Men's & Unisex Jackets
+              Men's &amp; Unisex Jackets
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left whitespace-nowrap">
                 <thead className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
                   <tr>
                     <th className="py-4 pr-6 font-bold">Size</th>
-                    <th className="py-4 px-6 font-normal">Trailwind & Tracksuit (Chest)</th>
+                    <th className="py-4 px-6 font-normal">Trailwind &amp; Tracksuit (Chest)</th>
                     <th className="py-4 px-6 font-normal">Nike Stripe Dri-Fit (Chest / Sleeve / Length)</th>
                   </tr>
                 </thead>
@@ -69,16 +68,15 @@ export default function SizeGuide() {
                   <tr><td className="py-4 pr-6 font-black uppercase">M</td><td className="py-4 px-6">40-44"</td><td className="py-4 px-6">42" / 24.5" / 26"</td></tr>
                   <tr><td className="py-4 pr-6 font-black uppercase">L</td><td className="py-4 px-6">42-46"</td><td className="py-4 px-6">42.5" / 25" / 26.5"</td></tr>
                   <tr><td className="py-4 pr-6 font-black uppercase">XL</td><td className="py-4 px-6">44-48"</td><td className="py-4 px-6">43" / 25.5" / 27"</td></tr>
-                  <tr><td className="py-4 pr-6 font-black uppercase">2XL</td><td className="py-4 px-6">46-50"</td><td className="py-4 px-6">43.5" / 46" / 27.5"</td></tr>
+                  <tr><td className="py-4 pr-6 font-black uppercase">2XL</td><td className="py-4 px-6">46-50"</td><td className="py-4 px-6">43.5" / 26" / 27.5"</td></tr>
                 </tbody>
               </table>
             </div>
           </section>
 
-          {/* MEN'S BOTTOMS */}
           <section>
             <h2 className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold text-zinc-400 dark:text-zinc-600 mb-6 border-b border-zinc-100 dark:border-zinc-900 pb-3">
-              Men's & Unisex Bottoms
+              Men's &amp; Unisex Bottoms
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left whitespace-nowrap">
@@ -99,7 +97,6 @@ export default function SizeGuide() {
             </div>
           </section>
 
-          {/* WOMEN'S TOPS */}
           <section>
             <h2 className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold text-zinc-400 dark:text-zinc-600 mb-6 border-b border-zinc-100 dark:border-zinc-900 pb-3">
               Women's Tops
@@ -129,7 +126,6 @@ export default function SizeGuide() {
             </div>
           </section>
 
-          {/* WOMEN'S BOTTOMS */}
           <section>
             <h2 className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold text-zinc-400 dark:text-zinc-600 mb-6 border-b border-zinc-100 dark:border-zinc-900 pb-3">
               Women's Bottoms
@@ -154,10 +150,9 @@ export default function SizeGuide() {
             </div>
           </section>
 
-          {/* ACCESSORIES & GEAR */}
           <section>
             <h2 className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold text-zinc-400 dark:text-zinc-600 mb-6 border-b border-zinc-100 dark:border-zinc-900 pb-3">
-              Accessories & Gear
+              Accessories &amp; Gear
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left whitespace-nowrap">
@@ -178,7 +173,6 @@ export default function SizeGuide() {
               </table>
             </div>
           </section>
-
         </div>
       </div>
     </div>

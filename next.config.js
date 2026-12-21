@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
   images: {
     unoptimized: true,
     remotePatterns: [
@@ -13,11 +14,17 @@ const nextConfig = {
       },
       {
         protocol: 'https',
-        hostname: 'fmnyrfsgzpypwrfuamhh.supabase.co', // Your exact Supabase project URL
-        pathname: '/storage/v1/object/public/**', // Allows access to your public storage buckets
-      }
+        hostname: 'fmnyrfsgzpypwrfuamhh.supabase.co',
+        pathname: '/storage/v1/object/public/**',
+      },
     ],
   },
-};
+  async redirects() {
+    return [
+      // Add confirmed 301 redirects here after reviewing your GSC 404 export, e.g.:
+      // { source: '/old-slug', destination: '/shop/new-slug', permanent: true },
+    ]
+  },
+}
 
-export default nextConfig;
+export default nextConfig

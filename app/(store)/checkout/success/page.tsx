@@ -9,6 +9,7 @@ import {
   Clock,
   Loader2,
   ArrowRight,
+  Package,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/lib/store/cart-store";
@@ -18,7 +19,8 @@ type VerifyViewState =
   | "confirmed"
   | "pending"
   | "failed"
-  | "error";
+  | "error"
+  | "missing";
 
 function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
@@ -31,18 +33,20 @@ function CheckoutSuccessContent() {
     searchParams.get("orderMerchantReference");
   const intaSendRef = searchParams.get("ref");
   const gateway = searchParams.get("gateway");
+  const initialRef = orderMerchantReference || intaSendRef || null;
 
-  const [viewState, setViewState] = useState<VerifyViewState>(
-    orderTrackingId ? "verifying" : "confirmed"
-  );
-  const [orderRef, setOrderRef] = useState<string | null>(
-    orderMerchantReference || intaSendRef || null
-  );
+  const [viewState, setViewState] = useState<VerifyViewState>(() => {
+    if (orderTrackingId) return "verifying";
+    if (initialRef) return "confirmed";
+    return "missing";
+  });
+  const [orderRef, setOrderRef] = useState<string | null>(initialRef);
   const [statusMessage, setStatusMessage] = useState<string>("");
-  const verifiedOnceRef = useRef(false);
+  const verifiedTrackingIdRef = useRef<string | null>(null);
 
   const verifyPesapal = useCallback(async () => {
     if (!orderTrackingId) return;
+    const trackingId = orderTrackingId;
     setViewState("verifying");
 
     const checkoutSessionId =
@@ -55,25 +59,34 @@ function CheckoutSuccessContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          orderTrackingId,
+          orderTrackingId: trackingId,
           orderMerchantReference,
           checkoutSessionId,
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-      if (data.paid) {
+      if (res.ok && data?.paid) {
         clearCart();
         if (typeof window !== "undefined") {
           window.sessionStorage.removeItem("zc_checkout_session");
         }
-        setOrderRef(data.orderNumber || orderMerchantReference || orderTrackingId);
+        setOrderRef(data.orderNumber || orderMerchantReference || trackingId);
         setViewState("confirmed");
         return;
       }
 
-      if (data.state === "PENDING") {
+      if (!res.ok || data?.state === "ERROR") {
+        setStatusMessage(
+          data?.message ||
+            "Could not confirm payment status right now. Please retry below."
+        );
+        setViewState("error");
+        return;
+      }
+
+      if (data?.state === "PENDING") {
         setStatusMessage(
           data.message ||
             "Your Pesapal payment is still being confirmed. Wait a moment and re-check."
@@ -83,7 +96,7 @@ function CheckoutSuccessContent() {
       }
 
       setStatusMessage(
-        data.message ||
+        data?.message ||
           "Payment was cancelled or failed. Your bag has been kept intact."
       );
       setViewState("failed");
@@ -97,8 +110,8 @@ function CheckoutSuccessContent() {
 
   useEffect(() => {
     if (!orderTrackingId) return;
-    if (verifiedOnceRef.current) return;
-    verifiedOnceRef.current = true;
+    if (verifiedTrackingIdRef.current === orderTrackingId) return;
+    verifiedTrackingIdRef.current = orderTrackingId;
     verifyPesapal();
   }, [orderTrackingId, verifyPesapal]);
 
@@ -126,24 +139,68 @@ function CheckoutSuccessContent() {
             </h1>
             <p className="text-sm text-zinc-500 font-light leading-relaxed">
               Payment received. Our Nakuru team is preparing your dispatch
-              {gateway === "intasend" ? " now." : " and will send confirmation details shortly."}
+              {gateway === "intasend"
+                ? " now."
+                : " and will send confirmation details shortly."}
             </p>
             {orderRef && (
               <div className="border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#08080A] py-3 px-4">
                 <span className="block text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                   Reference
                 </span>
-                <span className="text-sm font-mono font-bold">{orderRef}</span>
+                <span className="text-sm font-mono font-bold break-all">
+                  {orderRef}
+                </span>
               </div>
             )}
-            <Button
-              asChild
-              className="w-full h-12 rounded-none uppercase tracking-widest text-xs font-black"
-            >
-              <Link href="/shop" className="flex items-center justify-center gap-2">
-                Continue Shopping <ArrowRight className="w-4 h-4" />
-              </Link>
-            </Button>
+            <div className="space-y-2 pt-2">
+              <Button
+                asChild
+                className="w-full h-12 rounded-none uppercase tracking-widest text-xs font-black"
+              >
+                <Link
+                  href="/shop"
+                  className="flex items-center justify-center gap-2"
+                >
+                  Continue Shopping <ArrowRight className="w-4 h-4" />
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="w-full h-11 rounded-none uppercase tracking-widest text-xs font-bold"
+              >
+                <Link href="/orders">View My Orders</Link>
+              </Button>
+            </div>
+          </>
+        )}
+
+        {viewState === "missing" && (
+          <>
+            <Package className="w-12 h-12 mx-auto text-zinc-400" />
+            <h1 className="text-2xl font-black uppercase tracking-tighter">
+              No Order Reference Found
+            </h1>
+            <p className="text-sm text-zinc-500 font-light leading-relaxed">
+              This link does not contain a payment or order reference. Check
+              your orders page or contact us if you just completed a payment.
+            </p>
+            <div className="space-y-2 pt-2">
+              <Button
+                asChild
+                className="w-full h-12 rounded-none uppercase tracking-widest text-xs font-black"
+              >
+                <Link href="/orders">My Orders</Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="w-full h-11 rounded-none uppercase tracking-widest text-xs font-bold"
+              >
+                <Link href="/shop">Return to Store</Link>
+              </Button>
+            </div>
           </>
         )}
 
@@ -176,7 +233,9 @@ function CheckoutSuccessContent() {
           <>
             <XCircle className="w-12 h-12 mx-auto text-red-600" />
             <h1 className="text-2xl font-black uppercase tracking-tighter">
-              {viewState === "failed" ? "Payment Not Completed" : "Verification Error"}
+              {viewState === "failed"
+                ? "Payment Not Completed"
+                : "Verification Error"}
             </h1>
             <p className="text-sm text-zinc-500 font-light">{statusMessage}</p>
             <div className="space-y-2 pt-2">

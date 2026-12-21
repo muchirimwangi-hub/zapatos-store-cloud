@@ -7,28 +7,31 @@ export async function POST(request: NextRequest) {
   try {
     const payload = await request.json();
 
-    if (payload?.challenge) {
-      const expectedChallenge = process.env.INTASEND_WEBHOOK_CHALLENGE?.trim();
-      if (expectedChallenge && payload.challenge !== expectedChallenge) {
-        return NextResponse.json(
-          { error: "Invalid webhook challenge" },
-          { status: 403 }
-        );
-      }
-      return NextResponse.json({ challenge: payload.challenge });
+    const expectedChallenge = process.env.INTASEND_WEBHOOK_CHALLENGE?.trim();
+    if (expectedChallenge && payload?.challenge !== expectedChallenge) {
+      return NextResponse.json(
+        { error: "Invalid webhook challenge" },
+        { status: 403 }
+      );
     }
 
     const state = String(
       payload?.state || payload?.status || payload?.invoice?.state || ""
     ).toUpperCase();
 
+    const invoiceId =
+      payload?.invoice_id || payload?.invoice?.invoice_id || payload?.id;
+
+    // Return early only for IntaSend's webhook verification handshake
+    if (payload?.challenge && !state && !payload?.event && !invoiceId) {
+      return NextResponse.json({ challenge: payload.challenge });
+    }
+
     if (
       state === "COMPLETE" ||
       state === "SUCCESSFUL" ||
       payload?.event === "CHARGE_COMPLETED"
     ) {
-      const invoiceId =
-        payload?.invoice_id || payload?.invoice?.invoice_id || payload?.id;
       if (!invoiceId) {
         return NextResponse.json(
           { error: "Missing invoice_id in IntaSend webhook payload." },

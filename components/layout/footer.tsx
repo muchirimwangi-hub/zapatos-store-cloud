@@ -1,22 +1,20 @@
-"use client"
-
 import Link from "next/link"
 import { Phone, MapPin, Clock, Mail } from "lucide-react"
-
-const ZAPATOS_MAPS_URL =
-  "https://www.google.com/maps/place/Zapatos+Caves/@-0.2840666,36.0671741,17z/data=!3m1!4b1!4m6!3m5!1s0x18298d9a74de6def:0x83c4bc8d66938969!8m2!3d-0.284072!4d36.0720397!16s%2Fg%2F11fb0k4r8d?entry=ttu&g_ep=EgoyMDI2MTIxMy4wIKXMDSoASAFQAw%3D%3D"
+import { SITE_CONFIG } from "@/lib/site-config"
 
 export default function Footer() {
   const currentYear = new Date().getFullYear()
+  const whatsappFooterUrl = SITE_CONFIG.whatsappUrl(
+    "Hi Zapatos Cave, I'm reaching out from your website."
+  )
 
   return (
     <footer className="w-full bg-white dark:bg-[#08080A] border-t border-zinc-100 dark:border-zinc-900 transition-colors duration-500 mt-32 pb-20 md:pb-8">
       <div className="max-w-6xl mx-auto px-6 lg:px-12 py-16">
-        
         {/* 1. BRAND MONOLITH LOGO */}
         <div className="text-center mb-16">
           <h2 className="tracking-[0.5em] uppercase font-black text-zinc-950 dark:text-white text-lg">
-            Zapatos Cave
+            {SITE_CONFIG.name}
           </h2>
           <p className="text-[9px] font-mono uppercase tracking-[0.3em] text-zinc-400 dark:text-zinc-600 mt-2">
             Premium Training Systems
@@ -26,7 +24,6 @@ export default function Footer() {
 
         {/* 2. NAVIGATION GRID */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 mb-16 text-left max-w-5xl mx-auto">
-          
           {/* COLLECTIONS INDEX */}
           <div className="space-y-4">
             <h3 className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold text-zinc-400 dark:text-zinc-600">
@@ -34,18 +31,33 @@ export default function Footer() {
             </h3>
             <ul className="space-y-2.5 text-xs font-black uppercase tracking-wider">
               <li>
-                <Link href="/shop?filter=new" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
-                  New Drops
+                <Link href="/shop" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
+                  Shop All
                 </Link>
               </li>
               <li>
-                <Link href="/shop?category=compression" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
+                <Link href="/collections/dri-fit-tshirts" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
+                  Dri-Fit T-Shirts
+                </Link>
+              </li>
+              <li>
+                <Link href="/collections/gym-shorts" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
+                  Gym Shorts
+                </Link>
+              </li>
+              <li>
+                <Link href="/collections/compression-wear" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
                   Compression Wear
                 </Link>
               </li>
               <li>
-                <Link href="/shop?category=tracksuits" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
+                <Link href="/collections/tracksuits" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
                   Premium Tracksuits
+                </Link>
+              </li>
+              <li>
+                <Link href="/collections/jackets" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
+                  Jackets
                 </Link>
               </li>
             </ul>
@@ -57,6 +69,16 @@ export default function Footer() {
               ASSISTANCE
             </h3>
             <ul className="space-y-2.5 text-xs font-black uppercase tracking-wider">
+              <li>
+                <Link href="/wholesale" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
+                  Wholesale &amp; Bulk
+                </Link>
+              </li>
+              <li>
+                <Link href="/guides" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
+                  Buyer Guides
+                </Link>
+              </li>
               <li>
                 <Link href="/about" className="text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors">
                   Our Story
@@ -112,16 +134,16 @@ export default function Footer() {
             <ul className="space-y-3 text-xs font-black uppercase tracking-wider">
               <li>
                 <a
-                  href={ZAPATOS_MAPS_URL}
+                  href={SITE_CONFIG.mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-start gap-2 text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors"
                 >
                   <MapPin className="h-3.5 w-3.5 mt-0.5 shrink-0 stroke-[1.75]" />
                   <span>
-                    Lams Business Mall
+                    {SITE_CONFIG.streetAddress}
                     <span className="block text-[10px] font-mono font-normal tracking-widest text-zinc-400 dark:text-zinc-500 mt-0.5">
-                      Kenyatta Ln, Nakuru
+                      {SITE_CONFIG.city}, Kenya
                     </span>
                   </span>
                 </a>
@@ -137,34 +159,32 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="tel:+254720383601"
+                  href={`tel:${SITE_CONFIG.phone}`}
                   className="inline-flex items-center gap-2 text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors"
                 >
                   <Phone className="h-3.5 w-3.5 shrink-0 stroke-[1.75]" />
-                  <span>+254 720 383601</span>
+                  <span>{SITE_CONFIG.phoneDisplay}</span>
                 </a>
               </li>
               <li>
                 <a
-                  href="mailto:info@zapatoscave.com"
+                  href={`mailto:${SITE_CONFIG.email}`}
                   className="inline-flex items-center gap-2 lowercase font-mono text-[11px] font-normal tracking-normal text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white transition-colors"
                 >
                   <Mail className="h-3.5 w-3.5 shrink-0 stroke-[1.75]" />
-                  <span>info@zapatoscave.com</span>
+                  <span>{SITE_CONFIG.email}</span>
                 </a>
               </li>
             </ul>
           </div>
-
         </div>
 
         {/* 3. LOWER STATUS BAR */}
         <div className="pt-8 border-t border-zinc-100 dark:border-zinc-900 text-center space-y-4">
           <div className="flex justify-center gap-3">
-            
             {/* X (Twitter) */}
             <a
-              href="https://x.com/zapatoscaveske"
+              href={SITE_CONFIG.socials.x}
               target="_blank"
               rel="noopener noreferrer"
               className="p-2 border border-zinc-200 dark:border-zinc-900 bg-zinc-50 dark:bg-[#0C0C10] hover:border-zinc-950 dark:hover:border-white hover:-translate-y-0.5 transition-all"
@@ -177,7 +197,7 @@ export default function Footer() {
 
             {/* Instagram */}
             <a
-              href="https://www.instagram.com/zapatoscave/"
+              href={SITE_CONFIG.socials.instagram}
               target="_blank"
               rel="noopener noreferrer"
               className="p-2 border border-zinc-200 dark:border-zinc-900 bg-zinc-50 dark:bg-[#0C0C10] hover:border-[#dc2743] hover:-translate-y-0.5 transition-all"
@@ -201,7 +221,7 @@ export default function Footer() {
 
             {/* TikTok */}
             <a
-              href="https://www.tiktok.com/@zapatoscaveske"
+              href={SITE_CONFIG.socials.tiktok}
               target="_blank"
               rel="noopener noreferrer"
               className="p-2 border border-zinc-200 dark:border-zinc-900 bg-zinc-50 dark:bg-[#0C0C10] hover:border-[#FE2C55] hover:-translate-y-0.5 transition-all"
@@ -227,7 +247,7 @@ export default function Footer() {
 
             {/* WhatsApp */}
             <a
-              href="https://wa.me/254720383601"
+              href={whatsappFooterUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="p-2 border border-zinc-200 dark:border-zinc-900 bg-zinc-50 dark:bg-[#0C0C10] hover:border-[#25D366] hover:-translate-y-0.5 transition-all"
@@ -240,19 +260,17 @@ export default function Footer() {
 
             {/* Phone Call */}
             <a
-              href="tel:+254720383601"
+              href={`tel:${SITE_CONFIG.phone}`}
               className="p-2 border border-zinc-200 dark:border-zinc-900 bg-zinc-50 dark:bg-[#0C0C10] hover:border-sky-500 hover:-translate-y-0.5 transition-all"
               aria-label="Call Us"
             >
               <Phone className="h-4 w-4 text-sky-500 stroke-[2]" />
             </a>
-
           </div>
           <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-600 uppercase tracking-widest">
-            © {currentYear} Zapatos Cave. All rights reserved.
+            © {currentYear} {SITE_CONFIG.name}. All rights reserved.
           </p>
         </div>
-
       </div>
     </footer>
   )

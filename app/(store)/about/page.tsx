@@ -140,7 +140,7 @@ export default function AboutPage() {
             </p>
             <div className="pt-4">
               <Link 
-                href="/contact" 
+                href="/wholesale" 
                 className="text-xs font-bold uppercase tracking-widest text-white border-b border-white pb-1 hover:text-zinc-400 hover:border-zinc-400 transition-colors"
               >
                 Inquire About Bulk Orders →

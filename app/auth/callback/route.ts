@@ -1,42 +1,48 @@
-import { createServerClient } from "@supabase/ssr"
-import { cookies } from "next/headers"
-import { NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
+import { createClient } from "@/lib/supabase/server"
 
-export async function GET(request: NextRequest) {
+export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get("code")
-  const next = searchParams.get("next") ?? "/"
+  const oauthError = searchParams.get("error")
+  const oauthErrorDesc = searchParams.get("error_description")
+  const nextParam = searchParams.get("next") ?? "/account"
+  const next =
+    nextParam.startsWith("/") && !nextParam.startsWith("//")
+      ? nextParam
+      : "/account"
 
-  if (code) {
-    const cookieStore = await cookies()
-
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll()
-          },
-          setAll(cookiesToSet: Array<{ name: string; value: string; options?: any }>) {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options)
-            })
-          },
-        },
-      }
-    )
-
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    
-    console.log("Auth callback - code exchanged, error:", error)
-
-    if (!error) {
-      return NextResponse.redirect(`${origin}${next}`)
-    }
-    
-    console.log("Auth callback failed:", error.message)
+  if (oauthError) {
+    console.error("[auth/callback] OAuth error:", oauthError, oauthErrorDesc)
+    return NextResponse.redirect(`${origin}/signin?error=oauth_rejected`)
   }
 
-  return NextResponse.redirect(`${origin}/signin?error=auth_callback_failed`)
+  if (!code) {
+    console.error("[auth/callback] Missing code param. Full URL:", request.url)
+    return NextResponse.redirect(`${origin}/signin?error=missing_code`)
+  }
+
+  try {
+    const supabase = await createClient()
+    const { error } = await supabase.auth.exchangeCodeForSession(code)
+
+    if (error) {
+      console.error("[auth/callback] exchangeCodeForSession failed:", error.message)
+      return NextResponse.redirect(`${origin}/signin?error=exchange_failed`)
+    }
+
+    const forwardedHost = request.headers.get("x-forwarded-host")
+    const isLocalEnv = process.env.NODE_ENV === "development"
+
+    if (isLocalEnv) {
+      return NextResponse.redirect(`${origin}${next}`)
+    } else if (forwardedHost) {
+      return NextResponse.redirect(`https://${forwardedHost}${next}`)
+    } else {
+      return NextResponse.redirect(`${origin}${next}`)
+    }
+  } catch (err) {
+    console.error("[auth/callback] Unexpected error:", err)
+    return NextResponse.redirect(`${origin}/signin?error=callback_exception`)
+  }
 }

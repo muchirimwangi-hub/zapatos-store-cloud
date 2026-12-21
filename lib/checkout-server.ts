@@ -8,6 +8,10 @@ export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_REGEX.test(value.trim());
 }
 
+function escapeLikePattern(value: string) {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
 export const CANONICAL_SITE_URL =
   rawSiteUrl && rawSiteUrl.startsWith("https://")
@@ -525,24 +529,34 @@ export async function fulfillPaidOrder(params: {
     }
   }
 
-  if (!matchedCart && (email || phone)) {
-    let fallbackQuery = supabase
+  const normalizedEmail = email ? String(email).trim().toLowerCase() : "";
+  const normalizedPhone = phone ? String(phone).trim() : "";
+
+  if (!matchedCart && normalizedEmail) {
+    const { data: emailRows } = await supabase
       .from("abandoned_carts")
       .select("*")
-      .in("status", ["abandoned", "payment_failed", "pending_pesapal"]);
-
-    if (email) {
-      fallbackQuery = fallbackQuery.eq("email", email);
-    } else if (phone) {
-      fallbackQuery = fallbackQuery.eq("phone", phone);
-    }
-
-    const { data: fallbackRows } = await fallbackQuery
+      .in("status", ["abandoned", "payment_failed", "pending_pesapal"])
+      .ilike("email", escapeLikePattern(normalizedEmail))
       .order("last_active", { ascending: false })
       .limit(1);
 
-    if (fallbackRows && fallbackRows.length > 0) {
-      matchedCart = fallbackRows[0];
+    if (emailRows && emailRows.length > 0) {
+      matchedCart = emailRows[0];
+    }
+  }
+
+  if (!matchedCart && normalizedPhone) {
+    const { data: phoneRows } = await supabase
+      .from("abandoned_carts")
+      .select("*")
+      .in("status", ["abandoned", "payment_failed", "pending_pesapal"])
+      .eq("phone", normalizedPhone)
+      .order("last_active", { ascending: false })
+      .limit(1);
+
+    if (phoneRows && phoneRows.length > 0) {
+      matchedCart = phoneRows[0];
     }
   }
 
@@ -579,18 +593,34 @@ export async function fulfillPaidOrder(params: {
       ? JSON.parse(claimedCart.items)
       : [];
 
+    const now = new Date();
+    let pricingTimestamp = now;
+    if (priorStatus === "pending_pesapal" && matchedCart.last_active) {
+      const cartTimestamp = new Date(matchedCart.last_active);
+      const ageMs = now.getTime() - cartTimestamp.getTime();
+      if (
+        !Number.isNaN(cartTimestamp.getTime()) &&
+        ageMs >= 0 &&
+        ageMs <= 24 * 60 * 60 * 1000
+      ) {
+        pricingTimestamp = cartTimestamp;
+      }
+    }
+
     const { region, address } = decodeShippingRegion(claimedCart.shipping_region);
     const validation = await validateCheckoutAgainstDb({
       items: rawItems,
       shippingRegion: claimedCart.shipping_region,
-      now: new Date(),
+      now: pricingTimestamp,
       previewOverride: null,
       enforceStock: false, // Order is already paid — always record it, flag stock errors below
     });
 
     const orderNumber = `ZC-${Date.now().toString().slice(-6)}`;
-    const customerEmail = claimedCart.email || email || "";
-    const customerPhone = claimedCart.phone || phone || "";
+    const customerEmail = String(claimedCart.email || normalizedEmail || "")
+      .trim()
+      .toLowerCase();
+    const customerPhone = String(claimedCart.phone || normalizedPhone || "").trim();
 
     const fallbackTotal = Number(claimedCart.total_value) || paidAmount || 0;
     const expectedTotal = validation.ok ? validation.finalTotal : fallbackTotal;
@@ -763,24 +793,30 @@ export async function fulfillPaidOrder(params: {
       await closeAbandonedCheckoutSession(checkoutSessionIdToClose);
     }
 
-    // 7. Non-blocking Meta CAPI Purchase event
-    try {
-      await fetch(`${CANONICAL_SITE_URL}/api/meta-capi`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderReference: orderNumber,
-          email: customerEmail,
-          phone: customerPhone,
-          totalAmount: safePaidAmount,
-          eventName: "Purchase",
-        }),
-      });
-    } catch (capiErr: any) {
-      console.error(
-        `[${gateway} fulfillPaidOrder] Meta CAPI Trigger Error:`,
-        capiErr?.message
-      );
+    // 7. Non-blocking Meta CAPI Purchase event (production only)
+    const isProduction = process.env.VERCEL_ENV
+      ? process.env.VERCEL_ENV === "production"
+      : process.env.NODE_ENV === "production";
+
+    if (isProduction) {
+      try {
+        await fetch(`${CANONICAL_SITE_URL}/api/meta-capi`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            orderReference: orderNumber,
+            email: customerEmail,
+            phone: customerPhone,
+            totalAmount: safePaidAmount,
+            eventName: "Purchase",
+          }),
+        });
+      } catch (capiErr: any) {
+        console.error(
+          `[${gateway} fulfillPaidOrder] Meta CAPI Trigger Error:`,
+          capiErr?.message
+        );
+      }
     }
 
     return {

@@ -5,6 +5,7 @@ import { motion } from "framer-motion"
 import { Mail, MapPin, Clock, Send, Phone, ShieldCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SITE_CONFIG } from "@/lib/site-config"
 
 const ZAPATOS_MAPS_URL =
   "https://www.google.com/maps/place/Zapatos+Caves/@-0.2840666,36.0671741,17z/data=!3m1!4b1!4m6!3m5!1s0x18298d9a74de6def:0x83c4bc8d66938969!8m2!3d-0.284072!4d36.0720397!16s%2Fg%2F11fb0k4r8d?entry=ttu&g_ep=EgoyMDI2MTIxMy4wIKXMDSoASAFQAw%3D%3D"
@@ -182,9 +183,9 @@ export default function ContactPage() {
                 {
                   icon: MapPin,
                   title: "Store Location",
-                  detail: "Lams Business Mall, Nakuru",
-                  sub: "Kenyatta Ln · Retail storefront & wholesale distribution hub",
-                  href: ZAPATOS_MAPS_URL,
+                  detail: SITE_CONFIG.streetAddress,
+                  sub: `${SITE_CONFIG.city}, Kenya · Retail storefront & wholesale distribution hub`,
+                  href: SITE_CONFIG.mapsUrl,
                 },
                 {
                   icon: Clock,

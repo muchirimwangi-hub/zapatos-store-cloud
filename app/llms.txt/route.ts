@@ -1,7 +1,22 @@
-import { NextResponse } from 'next/server'
-import { SITE_CONFIG } from '@/lib/site-config'
+import { NextResponse } from "next/server"
+import { SITE_CONFIG } from "@/lib/site-config"
+import { COLLECTIONS } from "@/lib/collections"
+import { GUIDES } from "@/lib/guides"
 
 export async function GET() {
+  // Verify the title/name field matches your lib/collections.ts and lib/guides.ts types
+  const collectionLines = COLLECTIONS.map(
+    (col) => `- [${col.slug}](${SITE_CONFIG.url}/collections/${col.slug})`
+  ).join("\n")
+
+  const guideLines = GUIDES.map(
+    (guide) => `- [${guide.slug}](${SITE_CONFIG.url}/guides/${guide.slug})`
+  ).join("\n")
+
+  const socialLines = Object.entries(SITE_CONFIG.socials)
+    .map(([platform, url]) => `- ${platform}: ${url}`)
+    .join("\n")
+
   const body = `# ${SITE_CONFIG.name}
 
 > ${SITE_CONFIG.name} is a Kenyan sportswear and technical activewear retailer based in Nakuru, offering retail and bulk/wholesale Dri-Fit t-shirts, gym shorts, tracksuits, compression wear, and jackets with nationwide courier delivery across Kenya.
@@ -23,12 +38,25 @@ export async function GET() {
 - [FAQ](${SITE_CONFIG.url}/faq)
 - [About](${SITE_CONFIG.url}/about)
 - [Contact](${SITE_CONFIG.url}/contact)
+
+## Collections
+${collectionLines}
+
+## Guides
+${guideLines}
+
+## Machine-Readable Feeds
+- Sitemap: ${SITE_CONFIG.url}/sitemap.xml
+- Product Feed: ${SITE_CONFIG.url}/feed.xml
+
+## Official Profiles
+${socialLines}
 `
 
   return new NextResponse(body, {
     headers: {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Cache-Control': 'public, max-age=86400',
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=86400, s-maxage=86400, stale-while-revalidate=3600",
     },
   })
 }

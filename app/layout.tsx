@@ -25,10 +25,10 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_CONFIG.url),
   title: {
-    default: "Zapatos Cave Kenya | Dri-Fit Gym Wear, Shorts, Tracksuits & Activewear",
+    default: "Zapatos Cave Kenya | Dri-Fit Gym Wear & Activewear",
     template: "%s | Zapatos Cave",
   },
-  description: `Shop breathable Dri-Fit gym wear, 2-in-1 running shorts, tracksuits, compression gear & outdoor jackets in Kenya. Visit ${SITE_CONFIG.name} in Nakuru (${SITE_CONFIG.streetAddress}) or order online for fast delivery to Nairobi, Mombasa, Kisumu & countrywide.`,
+  description: `Shop breathable Dri-Fit gym wear, 2-in-1 running shorts, tracksuits & jackets in Kenya. Visit ${SITE_CONFIG.name} ${SITE_CONFIG.city} or order for fast countrywide delivery.`,
   keywords: [
     "Dri-Fit gym wear Kenya",
     "Dri-Fit shorts Kenya",
@@ -42,14 +42,26 @@ export const metadata: Metadata = {
     "wholesale sportswear Kenya",
     "Zapatos Cave",
   ],
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   icons: {
     icon: "/icon.jpeg",
+    apple: "/icon.jpeg",
   },
   openGraph: {
     type: "website",
     locale: "en_KE",
     url: SITE_CONFIG.url,
-    title: "Zapatos Cave Kenya | Dri-Fit Gym Wear, Shorts, Tracksuits & Activewear",
+    title: "Zapatos Cave Kenya | Dri-Fit Gym Wear & Activewear",
     description:
       "Shop breathable Dri-Fit gym wear, 2-in-1 running shorts, tracksuits, compression gear & outdoor jackets in Kenya. Pickup in Nakuru or fast nationwide delivery.",
     siteName: SITE_CONFIG.name,
@@ -64,7 +76,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Zapatos Cave Kenya | Dri-Fit Gym Wear, Shorts & Activewear",
+    title: "Zapatos Cave Kenya | Dri-Fit Gym Wear & Activewear",
     description:
       "Breathable Dri-Fit activewear, gym shorts, tracksuits & outdoor gear in Kenya. Pickup in Nakuru or fast courier delivery countrywide.",
     images: ["/opengraph-image.jpeg"],
@@ -78,6 +90,7 @@ const organizationJsonLd = {
       "@type": "SportingGoodsStore",
       "@id": `${SITE_CONFIG.url}/#organization`,
       name: SITE_CONFIG.name,
+      legalName: SITE_CONFIG.legalName,
       alternateName: SITE_CONFIG.alternateName,
       url: SITE_CONFIG.url,
       logo: `${SITE_CONFIG.url}/icon.jpeg`,
@@ -85,6 +98,8 @@ const organizationJsonLd = {
       telephone: SITE_CONFIG.phone,
       email: SITE_CONFIG.email,
       priceRange: "KES 1,500 - KES 6,500",
+      currenciesAccepted: "KES",
+      paymentAccepted: "M-Pesa, Pesapal",
       hasMap: SITE_CONFIG.mapsUrl,
       address: {
         "@type": "PostalAddress",
@@ -113,6 +128,18 @@ const organizationJsonLd = {
           closes: "17:30",
         },
       ],
+      hasMerchantReturnPolicy: {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "KE",
+        returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+        merchantReturnDays: 5,
+        returnMethod: [
+          "https://schema.org/ReturnByMail",
+          "https://schema.org/ReturnInStore",
+        ],
+        returnFees: "https://schema.org/ReturnShippingFees",
+        refundType: "https://schema.org/ExchangeRefund",
+      },
       areaServed: {
         "@type": "Country",
         name: "Kenya",
@@ -123,7 +150,7 @@ const organizationJsonLd = {
       "@type": "WebSite",
       "@id": `${SITE_CONFIG.url}/#website`,
       url: SITE_CONFIG.url,
-      name: SITE_CONFIG.legalName,
+      name: SITE_CONFIG.name,
       publisher: {
         "@id": `${SITE_CONFIG.url}/#organization`,
       },

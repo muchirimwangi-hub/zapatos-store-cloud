@@ -662,7 +662,7 @@ export default function CheckoutPage() {
                       handleApplyDiscount();
                     }
                   }}
-                  placeholder="e.g. BRIAN@20"
+                  placeholder="e.g. ZAPATOS@8"
                   disabled={Boolean(appliedDiscountCode) || isCheckingDiscount}
                   className="h-11 rounded-none border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#08080A] font-mono uppercase text-xs"
                 />

@@ -1,5 +1,11 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateHolidayDiscount } from "@/lib/holiday-promo";
+import {
+  evaluateDiscount,
+  isValidCodeFormat,
+  normalizeDiscountCode,
+  type DiscountRecord,
+} from "@/lib/discounts";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,6 +89,10 @@ export type CheckoutValidationResult =
       promoLabel: string;
       promoActive: boolean;
       discountRate: number;
+      discountSource: "none" | "holiday" | "code";
+      discountCode: string | null;
+      discountPercent: number;
+      discountWarning?: string | null;
       totalWeightKg: number;
       shippingCost: number;
       shippingRateName: string;
@@ -92,7 +102,12 @@ export type CheckoutValidationResult =
       ok: false;
       status: number;
       error: string;
-      code?: "LEGACY_CART" | "OUT_OF_STOCK" | "INVALID_ITEM" | "INVALID_SHIPPING";
+      code?:
+        | "LEGACY_CART"
+        | "OUT_OF_STOCK"
+        | "INVALID_ITEM"
+        | "INVALID_SHIPPING"
+        | "INVALID_DISCOUNT";
     };
 
 function extractProduct(row: VariantRow) {
@@ -111,17 +126,21 @@ export async function validateCheckoutAgainstDb(params: {
   items: any[];
   shippingId?: string | null;
   shippingRegion?: string | null;
+  discountCode?: string | null;
   now?: Date;
   previewOverride?: "christmas" | "newyear" | null;
   enforceStock?: boolean;
+  enforceDiscountCode?: boolean;
 }): Promise<CheckoutValidationResult> {
   const {
     items,
     shippingId,
     shippingRegion,
+    discountCode,
     now = new Date(),
     previewOverride = null,
     enforceStock = true,
+    enforceDiscountCode = enforceStock,
   } = params;
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -273,7 +292,7 @@ export async function validateCheckoutAgainstDb(params: {
     }
   }
 
-  // Authoritative pricing + promo + weight math from DB
+  // Authoritative goods-only pricing from DB (shipping is NEVER discounted)
   const rawSubtotal = parsedItems.reduce((sum, entry) => {
     const row = variantById.get(entry.variantId)!;
     const prod = extractProduct(row)!;
@@ -282,20 +301,109 @@ export async function validateCheckoutAgainstDb(params: {
     return sum + unitPrice * entry.quantity;
   }, 0);
 
-  const { promo, discountAmount, discountedSubtotal } = calculateHolidayDiscount(
-    rawSubtotal,
-    now,
-    previewOverride
-  );
+  // Single-discount rule: Holiday promo OR one discount code — NEVER stacked
+  const holiday = calculateHolidayDiscount(rawSubtotal, now, previewOverride);
+
+  let discountSource: "none" | "holiday" | "code" = holiday.promo.isActive
+    ? "holiday"
+    : "none";
+  let discountAmount = holiday.discountAmount;
+  let discountedSubtotal = holiday.discountedSubtotal;
+  let promoLabel = holiday.promo.label;
+  let discountPercent = holiday.promo.isActive
+    ? Math.round(holiday.promo.discountRate * 100)
+    : 0;
+  let appliedDiscountCode: string | null = null;
+  let discountWarning: string | null = null;
+
+  const normalizedCode = discountCode
+    ? normalizeDiscountCode(String(discountCode))
+    : "";
+
+  if (normalizedCode) {
+    if (!isValidCodeFormat(normalizedCode)) {
+      if (enforceDiscountCode) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INVALID_DISCOUNT",
+          error: "Enter a valid discount code.",
+        };
+      }
+      discountWarning = `Invalid discount code format: ${normalizedCode}`;
+    } else {
+      const { data: codeRow, error: codeErr } = await supabase
+        .from("discount_codes")
+        .select("*")
+        .eq("code", normalizedCode)
+        .maybeSingle();
+
+      if (codeErr) {
+        if (enforceDiscountCode) {
+          return {
+            ok: false,
+            status: 500,
+            error: `Discount lookup failed: ${codeErr.message}`,
+          };
+        }
+        discountWarning = `Discount lookup failed for ${normalizedCode}: ${codeErr.message}`;
+      } else {
+        const codeResult = evaluateDiscount(
+          codeRow as DiscountRecord | null,
+          rawSubtotal,
+          now
+        );
+
+        if (!codeResult.valid) {
+          if (enforceDiscountCode) {
+            return {
+              ok: false,
+              status: 400,
+              code: "INVALID_DISCOUNT",
+              error: codeResult.error,
+            };
+          }
+          discountWarning = `Code ${normalizedCode} skipped: ${codeResult.error}`;
+        } else if (
+          holiday.promo.isActive &&
+          codeResult.discountAmount < holiday.discountAmount
+        ) {
+          const msg = `${holiday.promo.label} is already saving you KSH ${holiday.discountAmount.toLocaleString()}. Promo codes cannot be combined with another discount.`;
+          if (enforceDiscountCode) {
+            return {
+              ok: false,
+              status: 400,
+              code: "INVALID_DISCOUNT",
+              error: msg,
+            };
+          }
+          discountWarning = msg;
+        } else {
+          // Code replaces holiday promo (single discount only — never stacked)
+          discountSource = "code";
+          appliedDiscountCode = codeResult.code;
+          discountPercent = codeResult.percent;
+          discountAmount = codeResult.discountAmount;
+          discountedSubtotal = codeResult.finalSubtotal;
+          promoLabel = `${codeResult.code} (${codeResult.percent}% Off)`;
+        }
+      }
+    }
+  }
+
+  const promoActive = discountAmount > 0;
+  const effectiveDiscountRate =
+    rawSubtotal > 0 && discountAmount > 0 ? discountAmount / rawSubtotal : 0;
 
   const normalizedItems: NormalizedOrderLine[] = parsedItems.map((entry) => {
     const row = variantById.get(entry.variantId)!;
     const prod = extractProduct(row)!;
     const unitPrice =
       Number(row.price) > 0 ? Number(row.price) : Number(prod.price) || 0;
-    const effectiveUnitPrice = promo.isActive
-      ? Math.round(unitPrice * (1 - promo.discountRate))
-      : unitPrice;
+    const effectiveUnitPrice =
+      effectiveDiscountRate > 0
+        ? Math.round(unitPrice * (1 - effectiveDiscountRate))
+        : unitPrice;
     const baseVariantLabel = formatVariantLabel(
       row.attributes ||
         entry.rawItem?.selectedOptions ||
@@ -307,13 +415,18 @@ export async function validateCheckoutAgainstDb(params: {
       ? Math.max(0, Number(row.weight_kg))
       : 0;
 
+    const variantTag =
+      discountSource === "code" && appliedDiscountCode
+        ? ` (${appliedDiscountCode} - ${discountPercent}% Off)`
+        : discountSource === "holiday"
+        ? ` (${discountPercent}% Holiday Off)`
+        : "";
+
     return {
       product_id: row.product_id,
       product_variant_id: row.id,
       product_name: prod.name,
-      variant_name: promo.isActive
-        ? `${baseVariantLabel} (20% Holiday Off)`
-        : baseVariantLabel,
+      variant_name: `${baseVariantLabel}${variantTag}`,
       quantity: entry.quantity,
       unit_price: unitPrice,
       effective_unit_price: effectiveUnitPrice,
@@ -382,9 +495,13 @@ export async function validateCheckoutAgainstDb(params: {
     subtotal: rawSubtotal,
     discountAmount,
     discountedSubtotal,
-    promoLabel: promo.label,
-    promoActive: promo.isActive,
-    discountRate: promo.discountRate,
+    promoLabel,
+    promoActive,
+    discountRate: effectiveDiscountRate,
+    discountSource,
+    discountCode: appliedDiscountCode,
+    discountPercent,
+    discountWarning,
     totalWeightKg,
     shippingCost,
     shippingRateName,
@@ -611,9 +728,11 @@ export async function fulfillPaidOrder(params: {
     const validation = await validateCheckoutAgainstDb({
       items: rawItems,
       shippingRegion: claimedCart.shipping_region,
+      discountCode: claimedCart.discount_code || null,
       now: pricingTimestamp,
       previewOverride: null,
-      enforceStock: false, // Order is already paid — always record it, flag stock errors below
+      enforceStock: false, // Order is already paid — always record it
+      enforceDiscountCode: false,
     });
 
     const orderNumber = `ZC-${Date.now().toString().slice(-6)}`;
@@ -626,6 +745,13 @@ export async function fulfillPaidOrder(params: {
     const expectedTotal = validation.ok ? validation.finalTotal : fallbackTotal;
     const shippingCost = validation.ok ? validation.shippingCost : 0;
     const discountAmount = validation.ok ? validation.discountAmount : 0;
+    const appliedCode = validation.ok ? validation.discountCode : null;
+    const appliedPercent =
+      validation.ok && validation.discountPercent > 0
+        ? validation.discountPercent
+        : null;
+    const appliedSource = validation.ok ? validation.discountSource : "none";
+    const appliedLabel = validation.ok ? validation.promoLabel : "";
     const safePaidAmount = paidAmount > 0 ? paidAmount : expectedTotal;
 
     const currencyMismatch =
@@ -636,6 +762,8 @@ export async function fulfillPaidOrder(params: {
     const stockErrors: string[] = [];
     if (!validation.ok) {
       stockErrors.push(`Validation warning: ${validation.error}`);
+    } else if (validation.discountWarning) {
+      stockErrors.push(`Discount warning: ${validation.discountWarning}`);
     }
 
     const initialStatus = amountMismatch
@@ -653,6 +781,9 @@ export async function fulfillPaidOrder(params: {
         amount_paid: safePaidAmount,
         expected_total: expectedTotal,
         currency: String(currency || "KES").toUpperCase(),
+        discount_code: appliedCode,
+        discount_source: appliedSource,
+        discount_amount: discountAmount,
         amount_mismatch: amountMismatch,
         stock_errors: stockErrors,
         verified_at: new Date().toISOString(),
@@ -669,6 +800,8 @@ export async function fulfillPaidOrder(params: {
         shipping_cost: shippingCost,
         tax: 0,
         discount_amount: discountAmount,
+        discount_code: appliedCode,
+        discount_percent: appliedPercent,
         amount_paid: safePaidAmount,
         tracking_number: null,
         shipping_address: {
@@ -682,6 +815,9 @@ export async function fulfillPaidOrder(params: {
           payment_gateway: gateway,
           payment_reference: refStr,
           merchant_reference: claimedCart.session_id,
+          discount_code: appliedCode,
+          discount_source: appliedSource,
+          discount_label: appliedLabel,
         },
         payment_logs: initialLogs,
       })
@@ -738,7 +874,22 @@ export async function fulfillPaidOrder(params: {
       }
     }
 
-    // 5. Deduct stock ONCE via upgraded decrement_stock(uuid, integer) RPC
+    // 5. Increment discount usage ONCE if a promo code was applied
+    if (appliedSource === "code" && appliedCode) {
+      const { data: incremented, error: usageErr } = await supabase.rpc(
+        "increment_discount_usage",
+        { p_code: appliedCode }
+      );
+      if (usageErr || !incremented) {
+        stockErrors.push(
+          `Discount usage increment skipped for ${appliedCode}: ${
+            usageErr?.message || "limit reached or inactive"
+          }`
+        );
+      }
+    }
+
+    // 6. Deduct stock ONCE via upgraded decrement_stock(uuid, integer) RPC
     for (const line of itemsToInsert) {
       if (!isUuid(line.product_variant_id)) {
         stockErrors.push(
@@ -780,7 +931,7 @@ export async function fulfillPaidOrder(params: {
         .eq("id", newOrder.id);
     }
 
-    // 6. Mark cart snapshot converted (+ close original session row if Pesapal)
+    // 7. Mark cart snapshot converted (+ close original session row if Pesapal)
     await supabase
       .from("abandoned_carts")
       .update({ status: "converted", last_active: new Date().toISOString() })
@@ -793,7 +944,7 @@ export async function fulfillPaidOrder(params: {
       await closeAbandonedCheckoutSession(checkoutSessionIdToClose);
     }
 
-    // 7. Non-blocking Meta CAPI Purchase event (production only)
+    // 8. Non-blocking Meta CAPI Purchase event (production only)
     const isProduction = process.env.VERCEL_ENV
       ? process.env.VERCEL_ENV === "production"
       : process.env.NODE_ENV === "production";

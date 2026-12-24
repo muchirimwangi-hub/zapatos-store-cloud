@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useCartStore } from "@/lib/store/cart-store";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, ArrowRight, Tag, AlertTriangle } from "lucide-react";
+import { ShieldCheck, ArrowRight, Tag, AlertTriangle, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -18,11 +18,15 @@ interface ServerQuote {
   discountedSubtotal?: number;
   promoLabel?: string;
   promoActive?: boolean;
+  discountSource?: "none" | "holiday" | "code";
+  discountCode?: string | null;
+  discountPercent?: number;
   shippingCost?: number;
   shippingRateName?: string;
   finalTotal?: number;
   cartSynced?: boolean;
   error?: string;
+  code?: string;
 }
 
 export default function CheckoutPage() {
@@ -47,6 +51,15 @@ export default function CheckoutPage() {
   const [address, setAddress] = useState("");
   const [shippingId, setShippingId] = useState("");
   const [sessionId, setSessionId] = useState<string>("");
+
+  // SINGLE PROMO CODE STATE (never stacks with another code or holiday sale)
+  const [discountInput, setDiscountInput] = useState("");
+  const [appliedDiscountCode, setAppliedDiscountCode] = useState("");
+  const [isCheckingDiscount, setIsCheckingDiscount] = useState(false);
+  const [discountFeedback, setDiscountFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   // SERVER QUOTE & STOCK VALIDATION STATE
   const [serverQuote, setServerQuote] = useState<ServerQuote | null>(null);
@@ -87,6 +100,11 @@ export default function CheckoutPage() {
   const displaySubtotal = serverQuote?.ok
     ? Number(serverQuote.subtotal ?? localSubtotal)
     : localSubtotal;
+  const displayDiscountSource = serverQuote?.ok
+    ? serverQuote.discountSource || (serverQuote.promoActive ? "holiday" : "none")
+    : localPromo.promo.isActive
+    ? "holiday"
+    : "none";
   const displayDiscountActive = serverQuote?.ok
     ? Boolean(serverQuote.promoActive)
     : localPromo.promo.isActive;
@@ -105,6 +123,11 @@ export default function CheckoutPage() {
           localPromo.discountedSubtotal + localShippingCost
       )
     : localPromo.discountedSubtotal + localShippingCost;
+
+  const displayBadgeText =
+    displayDiscountSource === "code"
+      ? `${displayDiscountLabel} // CODE APPLIED`
+      : localPromo.promo.shortBadge || `${displayDiscountLabel} // AUTO-APPLIED`;
 
   // STATE REF FOR INTASEND CALLBACKS
   const stateRef = useRef({ clearCart, router, sessionId });
@@ -173,6 +196,61 @@ export default function CheckoutPage() {
     }
   }, []);
 
+  // APPLY / REMOVE SINGLE DISCOUNT CODE (goods subtotal only)
+  const handleApplyDiscount = async () => {
+    const rawCode = discountInput.trim().toUpperCase();
+    if (!rawCode) {
+      setDiscountFeedback({ type: "error", message: "Enter a discount code first." });
+      return;
+    }
+
+    setIsCheckingDiscount(true);
+    setDiscountFeedback(null);
+
+    try {
+      const res = await fetch("/api/discounts/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: rawCode,
+          subtotal: displaySubtotal,
+          previewOverride: previewPromo,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.valid) {
+        setDiscountFeedback({
+          type: "error",
+          message: data.error || "Invalid discount code.",
+        });
+        return;
+      }
+
+      setAppliedDiscountCode(data.code);
+      setDiscountInput(data.code);
+      setDiscountFeedback({
+        type: "success",
+        message: data.replacesHolidayPromo
+          ? `${data.code} applied (${data.percent}% off goods — replaces holiday offer).`
+          : `${data.code} applied (${data.percent}% off goods subtotal).`,
+      });
+    } catch {
+      setDiscountFeedback({
+        type: "error",
+        message: "Could not verify code right now. Please try again.",
+      });
+    } finally {
+      setIsCheckingDiscount(false);
+    }
+  };
+
+  const handleRemoveDiscount = () => {
+    setAppliedDiscountCode("");
+    setDiscountInput("");
+    setDiscountFeedback(null);
+  };
+
   // AUTHORITATIVE SERVER VALIDATION + ABANDONED CART SYNC (DEBOUNCED)
   useEffect(() => {
     if (!sessionId || items.length === 0) return;
@@ -189,6 +267,7 @@ export default function CheckoutPage() {
           body: JSON.stringify({
             items,
             shippingId: shippingId || null,
+            discountCode: appliedDiscountCode || null,
             previewPromo,
             syncCart: true,
             sessionId,
@@ -203,6 +282,13 @@ export default function CheckoutPage() {
         const data: ServerQuote = await res.json();
         setServerQuote(data);
         setCheckoutError(data.ok ? null : data.error || "Invalid checkout state.");
+
+        if (!data.ok && data.code === "INVALID_DISCOUNT") {
+          setDiscountFeedback({
+            type: "error",
+            message: data.error || "Applied code is no longer valid.",
+          });
+        }
 
         if (data.ok && !capiFiredRef.current && (email || phone)) {
           capiFiredRef.current = true;
@@ -241,6 +327,7 @@ export default function CheckoutPage() {
     sessionId,
     items,
     shippingId,
+    appliedDiscountCode,
     email,
     phone,
     firstName,
@@ -330,6 +417,7 @@ export default function CheckoutPage() {
           first_name: firstName,
           last_name: lastName,
           address,
+          discountCode: appliedDiscountCode || null,
           previewPromo,
         }),
       });
@@ -387,6 +475,7 @@ export default function CheckoutPage() {
     isFormValid &&
       !isProcessing &&
       !isValidating &&
+      !isCheckingDiscount &&
       serverQuote?.ok &&
       serverQuote?.cartSynced !== false
   );
@@ -521,8 +610,7 @@ export default function CheckoutPage() {
               <div className="flex items-center gap-2.5 bg-zinc-950 text-white border border-[#B8936D]/60 px-3.5 py-2.5">
                 <Tag className="w-4 h-4 text-[#FACC15] shrink-0" />
                 <span className="font-mono text-[10px] uppercase tracking-widest text-zinc-100">
-                  {localPromo.promo.shortBadge ||
-                    `${displayDiscountLabel} // AUTO-APPLIED`}
+                  {displayBadgeText}
                 </span>
               </div>
             )}
@@ -558,7 +646,61 @@ export default function CheckoutPage() {
               })}
             </div>
 
-            <div className="space-y-3 pt-6 border-t border-zinc-200 dark:border-zinc-800 text-sm">
+            {/* PROMO / DISCOUNT CODE INPUT */}
+            <div className="space-y-2 pt-6 border-t border-zinc-200 dark:border-zinc-800">
+              <label className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                Promo Code (One Code Per Order — Goods Only)
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  type="text"
+                  value={discountInput}
+                  onChange={(e) => setDiscountInput(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleApplyDiscount();
+                    }
+                  }}
+                  placeholder="e.g. BRIAN@20"
+                  disabled={Boolean(appliedDiscountCode) || isCheckingDiscount}
+                  className="h-11 rounded-none border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#08080A] font-mono uppercase text-xs"
+                />
+                {appliedDiscountCode ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleRemoveDiscount}
+                    className="h-11 px-4 rounded-none border-zinc-300 dark:border-zinc-700 text-[10px] uppercase tracking-widest font-bold shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5 mr-1" />
+                    Remove
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={handleApplyDiscount}
+                    disabled={isCheckingDiscount || !discountInput.trim()}
+                    className="h-11 px-5 rounded-none bg-black dark:bg-white text-white dark:text-black text-[10px] uppercase tracking-widest font-bold shrink-0"
+                  >
+                    {isCheckingDiscount ? "Checking..." : "Apply"}
+                  </Button>
+                )}
+              </div>
+              {discountFeedback && (
+                <p
+                  className={`text-[11px] font-mono ${
+                    discountFeedback.type === "success"
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-red-600 dark:text-red-400"
+                  }`}
+                >
+                  {discountFeedback.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800 text-sm">
               <div className="flex justify-between text-zinc-500 font-light">
                 <span>Subtotal</span>
                 <span>Ksh {displaySubtotal.toLocaleString()}</span>
@@ -566,7 +708,7 @@ export default function CheckoutPage() {
 
               {displayDiscountActive && (
                 <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
-                  <span>{displayDiscountLabel} (-20%)</span>
+                  <span>{displayDiscountLabel}</span>
                   <span>- Ksh {displayDiscountAmount.toLocaleString()}</span>
                 </div>
               )}

@@ -23,6 +23,7 @@ export async function POST(req: Request) {
       first_name,
       last_name,
       address,
+      discountCode,
       previewPromo,
     } = body || {};
 
@@ -39,10 +40,11 @@ export async function POST(req: Request) {
         ? previewPromo
         : null;
 
-    // 1. Authoritative server-side price, promo, weight shipping & bundle stock check
+    // 1. Authoritative server-side price, single-discount promo, weight shipping & bundle stock check
     const validation = await validateCheckoutAgainstDb({
       items,
       shippingId,
+      discountCode: discountCode ? String(discountCode) : null,
       previewOverride: safePreviewOverride,
       enforceStock: true,
     });
@@ -70,6 +72,7 @@ export async function POST(req: Request) {
         last_name: String(last_name).trim(),
         items,
         total_value: validation.finalTotal,
+        discount_code: validation.discountCode || null,
         shipping_region: encodeShippingRegion(
           validation.shippingRateName,
           String(address).trim()

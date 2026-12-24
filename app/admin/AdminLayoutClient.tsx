@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Package,
   ShoppingCart,
+  Tag,
   Users,
   Settings,
   LogOut,
@@ -30,6 +31,7 @@ const adminNavItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
+  { href: "/admin/discounts", label: "Discounts", icon: Tag },
   { href: "/admin/abandoned", label: "Abandoned Carts", icon: Trash2 },
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/logistics", label: "Logistics", icon: Truck },
@@ -103,7 +105,11 @@ export default function AdminLayoutClient({
       const normalizedEmail = (authUser.email || "").trim().toLowerCase()
       const master = normalizedEmail === MASTER_ADMIN_EMAIL
 
-      if (!master && pathname.startsWith("/admin/team")) {
+      if (
+        !master &&
+        (pathname.startsWith("/admin/team") ||
+          pathname.startsWith("/admin/discounts"))
+      ) {
         router.replace("/admin")
         return
       }
@@ -170,7 +176,9 @@ export default function AdminLayoutClient({
   }
 
   const visibleNavItems = adminNavItems.filter(
-    (item) => item.href !== "/admin/team" || isMasterAdmin
+    (item) =>
+      (item.href !== "/admin/team" && item.href !== "/admin/discounts") ||
+      isMasterAdmin
   )
 
   return (

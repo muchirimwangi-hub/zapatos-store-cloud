@@ -13,6 +13,7 @@ export async function POST(req: NextRequest) {
     const {
       items,
       shippingId,
+      discountCode,
       previewPromo,
       syncCart,
       sessionId,
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
     const result = await validateCheckoutAgainstDb({
       items,
       shippingId: shippingId || null,
+      discountCode: discountCode ? String(discountCode) : null,
       previewOverride: safePreviewOverride,
       enforceStock: true,
     });
@@ -45,7 +47,11 @@ export async function POST(req: NextRequest) {
 
     let cartSynced = false;
 
-    if (syncCart && sessionId && (email || phone || (Array.isArray(items) && items.length > 0))) {
+    if (
+      syncCart &&
+      sessionId &&
+      (email || phone || (Array.isArray(items) && items.length > 0))
+    ) {
       const supabase = createAdminClient();
       const { data: existingCart } = await supabase
         .from("abandoned_carts")
@@ -70,6 +76,7 @@ export async function POST(req: NextRequest) {
               last_name: lastName ? String(lastName).trim() : null,
               items,
               total_value: result.finalTotal,
+              discount_code: result.discountCode || null,
               shipping_region: result.shippingRateName
                 ? encodeShippingRegion(result.shippingRateName, address)
                 : null,
@@ -96,6 +103,9 @@ export async function POST(req: NextRequest) {
       discountedSubtotal: result.discountedSubtotal,
       promoLabel: result.promoLabel,
       promoActive: result.promoActive,
+      discountSource: result.discountSource,
+      discountCode: result.discountCode,
+      discountPercent: result.discountPercent,
       shippingCost: result.shippingCost,
       shippingRateName: result.shippingRateName,
       finalTotal: result.finalTotal,

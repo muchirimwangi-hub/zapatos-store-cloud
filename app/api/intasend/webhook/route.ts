@@ -26,11 +26,8 @@ export async function POST(request: NextRequest) {
     const payload = await request.json();
 
     if (!challengesMatch(payload?.challenge, expectedChallenge)) {
-      return NextResponse.json(
-        { error: "Invalid webhook challenge" },
-        { status: 403 }
-      );
-    }
+  return NextResponse.json({ error: "Invalid webhook challenge" }, { status: 403 });
+}
 
     const topic = String(payload?.topic || "").toLowerCase();
     const state = String(

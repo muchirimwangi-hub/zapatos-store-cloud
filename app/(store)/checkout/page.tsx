@@ -2,12 +2,10 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useCartStore } from "@/lib/store/cart-store";
-import { useRouter } from "next/navigation";
 import { ShieldCheck, ArrowRight, Tag, AlertTriangle, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import Script from "next/script";
 import { createClient } from "@/lib/supabase/client";
 import { calculateHolidayDiscount } from "@/lib/holiday-promo";
 
@@ -30,11 +28,12 @@ interface ServerQuote {
 }
 
 export default function CheckoutPage() {
-  const router = useRouter();
-  const { items, getTotal, clearCart } = useCartStore();
+  const { items, getTotal } = useCartStore();
   const [isMounted, setIsMounted] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [intaSendLoaded, setIntaSendLoaded] = useState(false);
+  const [activeGateway, setActiveGateway] = useState<
+    "intasend" | "pesapal" | null
+  >(null);
   const [previewPromo, setPreviewPromo] = useState<
     "christmas" | "newyear" | null
   >(null);
@@ -129,12 +128,6 @@ export default function CheckoutPage() {
       ? `${displayDiscountLabel} // CODE APPLIED`
       : localPromo.promo.shortBadge || `${displayDiscountLabel} // AUTO-APPLIED`;
 
-  // STATE REF FOR INTASEND CALLBACKS
-  const stateRef = useRef({ clearCart, router, sessionId });
-  useEffect(() => {
-    stateRef.current = { clearCart, router, sessionId };
-  }, [clearCart, router, sessionId]);
-
   const capiFiredRef = useRef(false);
 
   useEffect(() => {
@@ -170,17 +163,6 @@ export default function CheckoutPage() {
     fetchRates();
   }, []);
 
-  // FALLBACK CHECKER: Poll window to detect IntaSend SDK load
-  useEffect(() => {
-    const checkScript = setInterval(() => {
-      if (typeof window !== "undefined" && (window as any).IntaSend) {
-        setIntaSendLoaded(true);
-        clearInterval(checkScript);
-      }
-    }, 500);
-    return () => clearInterval(checkScript);
-  }, []);
-
   // ASSIGN UNIQUE TRACKING ID TO THIS CHECKOUT SESSION
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -200,7 +182,10 @@ export default function CheckoutPage() {
   const handleApplyDiscount = async () => {
     const rawCode = discountInput.trim().toUpperCase();
     if (!rawCode) {
-      setDiscountFeedback({ type: "error", message: "Enter a discount code first." });
+      setDiscountFeedback({
+        type: "error",
+        message: "Enter a discount code first.",
+      });
       return;
     }
 
@@ -281,7 +266,9 @@ export default function CheckoutPage() {
 
         const data: ServerQuote = await res.json();
         setServerQuote(data);
-        setCheckoutError(data.ok ? null : data.error || "Invalid checkout state.");
+        setCheckoutError(
+          data.ok ? null : data.error || "Invalid checkout state."
+        );
 
         if (!data.ok && data.code === "INVALID_DISCOUNT") {
           setDiscountFeedback({
@@ -336,73 +323,62 @@ export default function CheckoutPage() {
     previewPromo,
   ]);
 
-  // INIT INTASEND ONCE SDK LOADS
+  // INTASEND HOSTED CHECKOUT API (REDIRECT)
   // Order creation & decrement_stock happen strictly server-side in /api/intasend/webhook
-  useEffect(() => {
-    if (
-      intaSendLoaded &&
-      typeof window !== "undefined" &&
-      (window as any).IntaSend
-    ) {
-      const pubKey = process.env.NEXT_PUBLIC_INTASEND_PUB_KEY;
-      if (!pubKey) {
-        console.error("IntaSend Public Key is missing from environment.");
-        return;
+  const handleIntaSendCheckout = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsProcessing(true);
+    setActiveGateway("intasend");
+    setCheckoutError(null);
+
+    try {
+      const origin =
+        typeof window !== "undefined"
+          ? window.location.origin
+          : "https://www.zapatoscave.com";
+
+      const res = await fetch("/api/intasend/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: finalTotal,
+          currency: "KES",
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          phone_number: phone,
+          api_ref: sessionId,
+          redirect_url: `${origin}/checkout/success?gateway=intasend&ref=${encodeURIComponent(
+            sessionId
+          )}`,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.url) {
+        window.location.href = data.url;
+      } else {
+        setCheckoutError(
+          data?.error || "IntaSend Gateway Error. Please try again."
+        );
+        setIsProcessing(false);
+        setActiveGateway(null);
       }
-
-      try {
-        const intasend = new (window as any).IntaSend({
-          publicAPIKey: pubKey,
-          live: true,
-        });
-
-        intasend.on("COMPLETE", (results: any) => {
-          const {
-            clearCart: currentClear,
-            router: currentRouter,
-            sessionId: currentSid,
-          } = stateRef.current;
-
-          const invoiceRef =
-            results?.invoice?.invoice_id || results?.invoice_id || currentSid;
-
-          currentClear();
-          if (typeof window !== "undefined") {
-            window.sessionStorage.removeItem("zc_checkout_session");
-          }
-
-          currentRouter.push(
-            `/checkout/success?gateway=intasend&ref=${encodeURIComponent(
-              String(invoiceRef || "")
-            )}`
-          );
-        });
-
-        intasend.on("FAILED", async (results: any) => {
-          console.error("Payment Failed:", results);
-          alert("Transaction failed or was cancelled. Please try again.");
-
-          const sid = window.sessionStorage.getItem("zc_checkout_session");
-          if (sid) {
-            const supabase = createClient();
-            await supabase
-              .from("abandoned_carts")
-              .update({ status: "payment_failed" })
-              .eq("session_id", sid)
-              .eq("status", "abandoned");
-          }
-        });
-      } catch (error) {
-        console.error("IntaSend Initialization Error:", error);
-      }
+    } catch (err) {
+      console.error("IntaSend Checkout Error:", err);
+      setCheckoutError("Something went wrong connecting to IntaSend.");
+      setIsProcessing(false);
+      setActiveGateway(null);
     }
-  }, [intaSendLoaded]);
+  };
 
   // PESAPAL CHECKOUT
   // Stock deduction & cart clearing happen ONLY after Pesapal verifies COMPLETED
   const handlePesapalCheckout = async (e: React.MouseEvent) => {
     e.preventDefault();
     setIsProcessing(true);
+    setActiveGateway("pesapal");
     setCheckoutError(null);
 
     try {
@@ -436,6 +412,7 @@ export default function CheckoutPage() {
       setCheckoutError("Something went wrong connecting to Pesapal.");
     } finally {
       setIsProcessing(false);
+      setActiveGateway(null);
     }
   };
 
@@ -482,12 +459,6 @@ export default function CheckoutPage() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#08080A] text-zinc-900 dark:text-zinc-100 transition-colors duration-500 pt-24 pb-24">
-      <Script
-        src="https://unpkg.com/intasend-inlinejs-sdk@3.0.4/build/intasend-inline.js"
-        strategy="afterInteractive"
-        onReady={() => setIntaSendLoaded(true)}
-      />
-
       <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-16">
         {/* LEFT COLUMN: LOGISTICS FORM */}
         <div className="lg:col-span-7 space-y-12">
@@ -745,25 +716,15 @@ export default function CheckoutPage() {
 
             <div className="pt-4 space-y-4">
               <button
-                className="intaSendPayButton w-full h-14 bg-black dark:bg-white text-white dark:text-black uppercase tracking-[0.2em] text-xs font-black flex items-center justify-center gap-2 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-20 disabled:cursor-not-allowed"
-                data-amount={finalTotal}
-                data-currency="KES"
-                data-email={email}
-                data-phone_number={phone}
-                data-api_ref={sessionId}
-                data-first_name={firstName}
-                data-last_name={lastName}
-                data-country="KE"
-                data-mobile_tarrif="BUSINESS-PAYS"
-                data-card_tarrif="BUSINESS-PAYS"
-                disabled={!isReadyToPay || !intaSendLoaded}
+                type="button"
+                className="w-full h-14 bg-black dark:bg-white text-white dark:text-black uppercase tracking-[0.2em] text-xs font-black flex items-center justify-center gap-2 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-20 disabled:cursor-not-allowed"
+                disabled={!isReadyToPay}
+                onClick={handleIntaSendCheckout}
               >
-                {!intaSendLoaded
-                  ? "Initializing Gateway..."
-                  : isValidating
+                {isValidating
                   ? "Verifying Stock..."
-                  : isProcessing
-                  ? "Processing Logistics..."
+                  : activeGateway === "intasend"
+                  ? "Connecting to IntaSend..."
                   : "Complete Order"}
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -777,13 +738,14 @@ export default function CheckoutPage() {
               </div>
 
               <button
+                type="button"
                 className="w-full h-14 bg-[#00A859] text-white uppercase tracking-[0.2em] text-xs font-black flex items-center justify-center gap-2 hover:bg-[#008c4a] transition-colors disabled:opacity-20 disabled:cursor-not-allowed"
                 disabled={!isReadyToPay}
                 onClick={handlePesapalCheckout}
               >
                 {isValidating
                   ? "Verifying Stock..."
-                  : isProcessing
+                  : activeGateway === "pesapal"
                   ? "Connecting to Pesapal..."
                   : "Pay with Pesapal"}
                 <ArrowRight className="w-4 h-4" />

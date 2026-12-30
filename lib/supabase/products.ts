@@ -51,14 +51,14 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     .select('*')
     .eq('slug', slug)
     .eq('is_active', true)
-    .single()
+    .maybeSingle()
 
   if (error) {
     console.error('Error fetching product:', error)
     return null
   }
 
-  return data as Product
+  return data as Product | null
 }
 
 export async function getProductsByCategory(category: string): Promise<Product[]> {

@@ -29,6 +29,8 @@ interface OrderRow {
   total_amount: number
   shipping_cost: number
   discount_amount?: number
+  discount_code?: string | null
+  discount_percent?: number | null
   amount_paid?: number
   payment_logs?: PaymentLog[]
   tax: number
@@ -39,8 +41,17 @@ interface OrderRow {
     last_name?: string
     address?: string
     phone?: string
+    discount_usage_counted?: boolean
     [key: string]: any
   }
+}
+
+interface AppliedPromoPreview {
+  code: string
+  name: string
+  percent: number
+  minOrderKes: number
+  maxDiscountKes: number | null
 }
 
 interface OrderItem {
@@ -132,6 +143,11 @@ export default function AdminOrdersPage() {
 
   const [extraDiscountInput, setExtraDiscountInput] = useState<string>("0")
   const [isSavingDiscount, setIsSavingDiscount] = useState(false)
+  const [detailPromoInput, setDetailPromoInput] = useState<string>("")
+  const [detailPromoLoading, setDetailPromoLoading] = useState(false)
+  const [detailPromoError, setDetailPromoError] = useState<string | null>(null)
+  const [detailPromoNotice, setDetailPromoNotice] = useState<string | null>(null)
+
   const [paymentAmountInput, setPaymentAmountInput] = useState<string>("")
   const [paymentDateInput, setPaymentDateInput] = useState<string>(getTodayDateInput())
   const [paymentNoteInput, setPaymentNoteInput] = useState<string>("")
@@ -158,6 +174,12 @@ export default function AdminOrdersPage() {
   const [newOrderItems, setNewOrderItems] = useState<ManualOrderLineItem[]>([])
   const [newOrderStatus, setNewOrderStatus] = useState("reserved")
 
+  // Promo code state for new manual/in-house orders
+  const [newOrderPromoInput, setNewOrderPromoInput] = useState("")
+  const [appliedNewOrderPromo, setAppliedNewOrderPromo] = useState<AppliedPromoPreview | null>(null)
+  const [newOrderPromoLoading, setNewOrderPromoLoading] = useState(false)
+  const [newOrderPromoError, setNewOrderPromoError] = useState<string | null>(null)
+
   // On-the-go Custom / Sourcing Item Builder States
   const [isAddingCustomItem, setIsAddingCustomItem] = useState(false)
   const [customItemName, setCustomItemName] = useState("")
@@ -166,6 +188,15 @@ export default function AdminOrdersPage() {
   const [customItemQty, setCustomItemQty] = useState(1)
 
   const supabase = createClient()
+
+  const getAuthHeaders = async () => {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    return {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }
+  }
 
   const loadOrders = async () => {
     setIsLoading(true)
@@ -348,6 +379,96 @@ export default function AdminOrdersPage() {
     loadShippingRates()
   }, [])
 
+  const newOrderRawGoods = newOrderItems.reduce((acc, item) => {
+    const basePrice = item.isCustom
+      ? Number(item.customPrice) || 0
+      : allVariants.find((v) => v.id === item.variantId)?.price || 0
+    return acc + Math.max(0, basePrice * item.quantity)
+  }, 0)
+
+  const newOrderManualSubtotal = newOrderItems.reduce((acc, item) => {
+    const basePrice = item.isCustom
+      ? Number(item.customPrice) || 0
+      : allVariants.find((v) => v.id === item.variantId)?.price || 0
+    const lineTotal = basePrice * item.quantity - (item.discount || 0)
+    return acc + Math.max(0, lineTotal)
+  }, 0)
+
+  const newOrderPromoMeetsMin = appliedNewOrderPromo
+    ? newOrderRawGoods >= appliedNewOrderPromo.minOrderKes
+    : false
+
+  const newOrderPromoDiscount =
+    appliedNewOrderPromo && newOrderPromoMeetsMin
+      ? (() => {
+          const raw = Math.round((newOrderRawGoods * appliedNewOrderPromo.percent) / 100)
+          return appliedNewOrderPromo.maxDiscountKes !== null
+            ? Math.min(raw, appliedNewOrderPromo.maxDiscountKes)
+            : raw
+        })()
+      : 0
+
+  const newOrderGoodsDisplay = appliedNewOrderPromo
+    ? newOrderRawGoods
+    : newOrderManualSubtotal
+
+  const newOrderFinalTotal = Math.max(
+    0,
+    newOrderGoodsDisplay - newOrderPromoDiscount + newOrderShippingCost
+  )
+
+  const handlePreviewNewOrderPromo = async () => {
+    const code = newOrderPromoInput.trim().toUpperCase()
+    setNewOrderPromoError(null)
+    if (!code) {
+      return setNewOrderPromoError("Enter a promo code.")
+    }
+    if (newOrderRawGoods <= 0) {
+      return setNewOrderPromoError("Add items to the order first.")
+    }
+
+    setNewOrderPromoLoading(true)
+    try {
+      const headers = await getAuthHeaders()
+      const res = await fetch("/api/admin/orders/discount", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          mode: "preview",
+          code,
+          goodsSubtotal: newOrderRawGoods,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        setAppliedNewOrderPromo(null)
+        setNewOrderPromoError(json.error || "Invalid promo code.")
+        return
+      }
+
+      setAppliedNewOrderPromo({
+        code: json.promo.code,
+        name: json.promo.name,
+        percent: json.promo.percent,
+        minOrderKes: json.promo.minOrderKes,
+        maxDiscountKes: json.promo.maxDiscountKes,
+      })
+      setNewOrderPromoInput(json.promo.code)
+      // Single-discount rule: clear per-item manual discounts so they never stack
+      setNewOrderItems((prev) => prev.map((i) => ({ ...i, discount: 0 })))
+    } catch {
+      setNewOrderPromoError("Could not validate promo code.")
+    } finally {
+      setNewOrderPromoLoading(false)
+    }
+  }
+
+  const handleClearNewOrderPromo = () => {
+    setAppliedNewOrderPromo(null)
+    setNewOrderPromoInput("")
+    setNewOrderPromoError(null)
+  }
+
   const handleSelectExistingCustomer = (cust: KnownCustomer) => {
     setNewOrderEmail(cust.email)
     setNewOrderFirstName(cust.first_name)
@@ -412,6 +533,9 @@ export default function AdminOrdersPage() {
   const handleViewDetails = async (order: OrderRow) => {
     setSelectedOrder(order)
     setExtraDiscountInput(String(Number(order.discount_amount) || 0))
+    setDetailPromoInput("")
+    setDetailPromoError(null)
+    setDetailPromoNotice(null)
     setPaymentAmountInput("")
     setPaymentDateInput(getTodayDateInput())
     setPaymentNoteInput("")
@@ -465,8 +589,93 @@ export default function AdminOrdersPage() {
       : Number(selectedOrder?.amount_paid) || 0
   const liveBalanceDue = Math.max(0, liveNetPayable - totalPaidAmount)
 
+  const handleApplyDetailPromo = async (codeOverride?: string) => {
+    if (!selectedOrder) return
+    const code = (codeOverride ?? detailPromoInput).trim().toUpperCase()
+    setDetailPromoError(null)
+    setDetailPromoNotice(null)
+    if (!code) {
+      return setDetailPromoError("Enter a promo code.")
+    }
+
+    setDetailPromoLoading(true)
+    try {
+      const headers = await getAuthHeaders()
+      const res = await fetch("/api/admin/orders/discount", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          mode: "commit",
+          orderId: selectedOrder.id,
+          code,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        setDetailPromoError(json.error || "Could not apply promo code.")
+        return
+      }
+
+      const updatedOrder = json.order as OrderRow
+      setSelectedOrder(updatedOrder)
+      setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)))
+      setExtraDiscountInput(String(Number(updatedOrder.discount_amount) || 0))
+      setDetailPromoInput("")
+      setDetailPromoNotice(
+        `Applied ${updatedOrder.discount_code} (${updatedOrder.discount_percent}% off goods).`
+      )
+    } catch {
+      setDetailPromoError("Failed to apply promo code.")
+    } finally {
+      setDetailPromoLoading(false)
+    }
+  }
+
+  const handleRemoveDetailPromo = async () => {
+    if (!selectedOrder?.discount_code) return
+    if (
+      !confirm(
+        `Remove promo code "${selectedOrder.discount_code}" from this order?`
+      )
+    )
+      return
+
+    setDetailPromoError(null)
+    setDetailPromoNotice(null)
+    setDetailPromoLoading(true)
+    try {
+      const headers = await getAuthHeaders()
+      const res = await fetch("/api/admin/orders/discount", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          mode: "remove",
+          orderId: selectedOrder.id,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        setDetailPromoError(json.error || "Could not remove promo code.")
+        return
+      }
+
+      const updatedOrder = json.order as OrderRow
+      setSelectedOrder(updatedOrder)
+      setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)))
+      setExtraDiscountInput("0")
+      setDetailPromoNotice("Promo code removed.")
+    } catch {
+      setDetailPromoError("Failed to remove promo code.")
+    } finally {
+      setDetailPromoLoading(false)
+    }
+  }
+
   const handleSaveExtraDiscount = async () => {
     if (!selectedOrder) return
+    if (selectedOrder.discount_code) {
+      return alert("Remove the approved promo code first to enter a manual discount.")
+    }
 
     let discountVal = Math.max(0, parseFloat(extraDiscountInput) || 0)
     if (isEmployee && discountVal > 200) {
@@ -571,20 +780,48 @@ export default function AdminOrdersPage() {
   }
 
   const updateStatus = async (id: string, newStatus: string) => {
+    const existingOrder = orders.find((o) => o.id === id)
     await supabase.from("orders").update({ status: newStatus }).eq("id", id)
 
     setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status: newStatus } : o)))
     if (selectedOrder?.id === id) setSelectedOrder((prev) => (prev ? { ...prev, status: newStatus } : null))
 
-    if (newStatus === "shipped" || newStatus === "completed") {
-      const orderToEmail = orders.find((o) => o.id === id)
+    // If promoting a draft order with a promo code to active status, record usage once
+    if (
+      existingOrder?.status === "draft" &&
+      !["draft", "cancelled", "returned"].includes(newStatus) &&
+      existingOrder.discount_code &&
+      existingOrder.shipping_address?.discount_usage_counted !== true
+    ) {
+      try {
+        const headers = await getAuthHeaders()
+        const res = await fetch("/api/admin/orders/discount", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            mode: "commit",
+            orderId: id,
+            code: existingOrder.discount_code,
+          }),
+        })
+        if (res.ok) {
+          const json = await res.json()
+          const updatedOrder = json.order as OrderRow
+          setOrders((prev) => prev.map((o) => (o.id === id ? updatedOrder : o)))
+          if (selectedOrder?.id === id) setSelectedOrder(updatedOrder)
+        }
+      } catch (err) {
+        console.error("Failed to count promo usage on draft promotion:", err)
+      }
+    }
 
-      if (orderToEmail && orderToEmail.email) {
+    if (newStatus === "shipped" || newStatus === "completed") {
+      if (existingOrder && existingOrder.email) {
         const result = await sendDispatchNotification(
-          orderToEmail.email,
-          orderToEmail.shipping_address?.first_name || "Client",
-          orderToEmail.id,
-          orderToEmail.tracking_number || "PENDING"
+          existingOrder.email,
+          existingOrder.shipping_address?.first_name || "Client",
+          existingOrder.id,
+          existingOrder.tracking_number || "PENDING"
         )
 
         if (!result.success) {
@@ -645,6 +882,9 @@ export default function AdminOrdersPage() {
     setSelectedOrderItems((prev) => prev.filter((i) => i.id !== item.id))
     setSelectedOrder((prev) => (prev ? { ...prev, total_amount: revisedTotal } : null))
     setOrders((prev) => prev.map((o) => (o.id === selectedOrder.id ? { ...o, total_amount: revisedTotal } : o)))
+    if (selectedOrder.discount_code) {
+      setDetailPromoNotice("Items changed — click Re-apply on the promo code to recalculate %.")
+    }
     if (item.product_variant_id) loadCatalog()
   }
 
@@ -694,6 +934,9 @@ export default function AdminOrdersPage() {
       setSelectedOrderItems((prev) => [...prev, newItem])
       setSelectedOrder((prev) => (prev ? { ...prev, total_amount: revisedTotal } : null))
       setOrders((prev) => prev.map((o) => (o.id === selectedOrder.id ? { ...o, total_amount: revisedTotal } : o)))
+      if (selectedOrder.discount_code) {
+        setDetailPromoNotice("Items changed — click Re-apply on the promo code to recalculate %.")
+      }
       loadCatalog()
     }
   }
@@ -702,10 +945,16 @@ export default function AdminOrdersPage() {
     e.preventDefault()
     if (newOrderItems.length === 0) return alert("Add at least one catalog or custom item.")
 
-    if (isEmployee) {
+    if (appliedNewOrderPromo && !newOrderPromoMeetsMin) {
+      return alert(
+        `Goods subtotal is below the KSH ${appliedNewOrderPromo.minOrderKes.toLocaleString()} minimum for ${appliedNewOrderPromo.code}. Remove the code or add items.`
+      )
+    }
+
+    if (isEmployee && !appliedNewOrderPromo) {
       const exceedsLimit = newOrderItems.some((item) => (item.discount || 0) > 200)
       if (exceedsLimit) {
-        return alert("Security Protocol: Employees cannot authorize discounts greater than 200 KSH per item.")
+        return alert("Security Protocol: Employees cannot authorize manual discounts greater than 200 KSH per item. Use an approved promo code instead.")
       }
     }
 
@@ -714,14 +963,8 @@ export default function AdminOrdersPage() {
       if (stockError) return alert(stockError)
     }
 
-    const calculatedSubtotal = newOrderItems.reduce((acc, item) => {
-      const basePrice = item.isCustom
-        ? Number(item.customPrice) || 0
-        : allVariants.find((v) => v.id === item.variantId)?.price || 0
-      const lineTotal = basePrice * item.quantity - (item.discount || 0)
-      return acc + Math.max(0, lineTotal)
-    }, 0)
-    const totalWithShipping = calculatedSubtotal + Number(newOrderShippingCost)
+    const baseSubtotal = appliedNewOrderPromo ? newOrderRawGoods : newOrderManualSubtotal
+    const totalWithShipping = baseSubtotal + Number(newOrderShippingCost)
 
     const normalizedEmail = newOrderEmail.trim().toLowerCase()
 
@@ -751,9 +994,11 @@ export default function AdminOrdersPage() {
     if (orderErr) return alert(`Order execution failure: ${orderErr.message}`)
 
     const itemsPayload = newOrderItems.map((item) => {
+      const lineManualDiscount = appliedNewOrderPromo ? 0 : item.discount || 0
+
       if (item.isCustom) {
         const basePrice = Number(item.customPrice) || 0
-        const totalLinePrice = Math.max(0, basePrice * item.quantity - (item.discount || 0))
+        const totalLinePrice = Math.max(0, basePrice * item.quantity - lineManualDiscount)
         const effectiveUnitPrice = item.quantity > 0 ? totalLinePrice / item.quantity : 0
 
         return {
@@ -769,7 +1014,7 @@ export default function AdminOrdersPage() {
 
       const match = allVariants.find((v) => v.id === item.variantId)
       const basePrice = match?.price || 0
-      const totalLinePrice = Math.max(0, basePrice * item.quantity - (item.discount || 0))
+      const totalLinePrice = Math.max(0, basePrice * item.quantity - lineManualDiscount)
       const effectiveUnitPrice = item.quantity > 0 ? totalLinePrice / item.quantity : 0
 
       return {
@@ -787,6 +1032,32 @@ export default function AdminOrdersPage() {
     if (itemsErr) {
       console.error(itemsErr)
       return alert(`Line item construction failure: ${itemsErr.message}`)
+    }
+
+    // Authoritatively validate, apply promo code, and increment used_count server-side
+    if (appliedNewOrderPromo) {
+      try {
+        const headers = await getAuthHeaders()
+        const promoRes = await fetch("/api/admin/orders/discount", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            mode: "commit",
+            orderId: orderData.id,
+            code: appliedNewOrderPromo.code,
+          }),
+        })
+        const promoJson = await promoRes.json()
+        if (!promoRes.ok) {
+          alert(
+            `Order #${orderData.id.substring(0, 8).toUpperCase()} was created, but promo code ${appliedNewOrderPromo.code} could not be applied:\n${promoJson.error || "Unknown error"}\n\nOpen the order details to apply or adjust it.`
+          )
+        }
+      } catch {
+        alert(
+          `Order #${orderData.id.substring(0, 8).toUpperCase()} was created, but applying promo code ${appliedNewOrderPromo.code} failed. Open the order details to re-apply it.`
+        )
+      }
     }
 
     if (newOrderStatus === "shipped") {
@@ -812,6 +1083,7 @@ export default function AdminOrdersPage() {
     setSelectedShippingLabel("")
     setNewOrderShippingCost(0)
     setNewOrderItems([])
+    handleClearNewOrderPromo()
     setIsAddingCustomItem(false)
     setCustomItemName("")
     setCustomItemVariant("")
@@ -829,19 +1101,10 @@ export default function AdminOrdersPage() {
       (o.id || "").toLowerCase().includes(s) ||
       (o.status || "").toLowerCase().includes(s) ||
       (o.email || "").toLowerCase().includes(s) ||
+      (o.discount_code || "").toLowerCase().includes(s) ||
       fullName.includes(s)
     )
   })
-
-  const newOrderSubtotal = newOrderItems.reduce((acc, item) => {
-    const basePrice = item.isCustom
-      ? Number(item.customPrice) || 0
-      : allVariants.find((v) => v.id === item.variantId)?.price || 0
-    const lineTotal = basePrice * item.quantity - (item.discount || 0)
-    return acc + Math.max(0, lineTotal)
-  }, 0)
-
-  const newOrderFinalTotal = newOrderSubtotal + newOrderShippingCost
 
   return (
     <div className="space-y-4 sm:space-y-6 max-w-[1600px] mx-auto">
@@ -861,7 +1124,7 @@ export default function AdminOrdersPage() {
       <Input
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Filter by Reference, Customer Name, Status, or Email..."
+        placeholder="Filter by Reference, Customer, Status, Email, or Promo Code..."
         className="w-full sm:max-w-md bg-white text-zinc-900 placeholder:text-zinc-400 rounded-none border-zinc-200 h-11 text-sm"
       />
 
@@ -890,9 +1153,16 @@ export default function AdminOrdersPage() {
                     className="p-4 space-y-2.5 hover:bg-zinc-50 active:bg-zinc-100 cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-black uppercase">
-                        #{order.id.substring(0, 8)}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono text-xs font-bold text-black uppercase">
+                          #{order.id.substring(0, 8)}
+                        </span>
+                        {order.discount_code && (
+                          <span className="text-[9px] font-mono font-bold uppercase bg-zinc-900 text-white px-1.5 py-0.5">
+                            {order.discount_code}
+                          </span>
+                        )}
+                      </div>
                       <div onClick={(e) => e.stopPropagation()}>
                         <select
                           value={order.status}
@@ -972,7 +1242,12 @@ export default function AdminOrdersPage() {
                         onClick={() => handleViewDetails(order)}
                       >
                         <td className="px-6 py-4 font-mono text-xs font-bold text-black uppercase">
-                          #{order.id.substring(0, 8)}
+                          <div>#{order.id.substring(0, 8)}</div>
+                          {order.discount_code && (
+                            <span className="mt-1 inline-block text-[9px] font-mono font-bold uppercase bg-zinc-900 text-white px-1.5 py-0.5">
+                              {order.discount_code}
+                            </span>
+                          )}
                         </td>
                         <td className="px-6 py-4">
                           <div className="font-semibold text-zinc-900">
@@ -1253,15 +1528,94 @@ export default function AdminOrdersPage() {
                     <span>{formatCurrency(selectedOrderGrossAmount)}</span>
                   </div>
 
+                  {/* Approved Promo Code Section (no 200 KSH employee limit) */}
+                  <div className="pt-2 border-t border-zinc-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-600">
+                        Approved Promo Code (No 200 Limit)
+                      </span>
+                    </div>
+
+                    {selectedOrder.discount_code ? (
+                      <div className="bg-emerald-50 border border-emerald-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="font-mono">
+                          <span className="font-bold text-emerald-900">
+                            {selectedOrder.discount_code}
+                          </span>
+                          {selectedOrder.discount_percent ? (
+                            <span className="text-emerald-700 ml-1.5">
+                              ({selectedOrder.discount_percent}% off goods)
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={detailPromoLoading}
+                            onClick={() => handleApplyDetailPromo(selectedOrder.discount_code!)}
+                            className="text-[10px] font-mono font-bold uppercase underline text-emerald-800 hover:text-emerald-950 disabled:opacity-50"
+                          >
+                            {detailPromoLoading ? "..." : "Re-apply"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={detailPromoLoading}
+                            onClick={handleRemoveDetailPromo}
+                            className="text-[10px] font-mono font-bold uppercase underline text-red-600 hover:text-red-800 disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          placeholder="e.g. AYUB@40"
+                          value={detailPromoInput}
+                          onChange={(e) => {
+                            setDetailPromoInput(e.target.value.toUpperCase())
+                            setDetailPromoError(null)
+                          }}
+                          className="h-8 text-xs font-mono uppercase rounded-none border-zinc-300"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={detailPromoLoading}
+                          onClick={() => handleApplyDetailPromo()}
+                          className="h-8 px-3 rounded-none text-[10px] font-mono uppercase font-bold bg-zinc-900 text-white hover:bg-zinc-800 shrink-0"
+                        >
+                          {detailPromoLoading ? "..." : "Apply Code"}
+                        </Button>
+                      </div>
+                    )}
+
+                    {detailPromoError && (
+                      <div className="text-[11px] font-mono text-red-600">{detailPromoError}</div>
+                    )}
+                    {detailPromoNotice && (
+                      <div className="text-[11px] font-mono text-emerald-700">{detailPromoNotice}</div>
+                    )}
+                  </div>
+
+                  {/* Manual Extra Discount (disabled when an approved promo code is active) */}
                   <div className="pt-2 border-t border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <label className="text-xs font-mono uppercase text-zinc-600">
-                      Extra Discount {isEmployee && <span className="text-orange-600">(Max 200)</span>}
+                      {selectedOrder.discount_code ? (
+                        <span>Code Discount Applied</span>
+                      ) : (
+                        <>
+                          Extra Discount{" "}
+                          {isEmployee && <span className="text-orange-600">(Max 200)</span>}
+                        </>
+                      )}
                     </label>
                     <div className="flex items-center gap-2">
                       <Input
                         type="number"
                         min="0"
-                        max={isEmployee ? 200 : undefined}
+                        max={isEmployee && !selectedOrder.discount_code ? 200 : undefined}
+                        disabled={Boolean(selectedOrder.discount_code)}
                         value={extraDiscountInput}
                         onChange={(e) => {
                           let val = parseFloat(e.target.value)
@@ -1273,14 +1627,14 @@ export default function AdminOrdersPage() {
                           setExtraDiscountInput(String(Math.max(0, val)))
                         }}
                         placeholder="0"
-                        className="w-28 h-8 text-xs font-mono rounded-none bg-white border-zinc-300 text-right"
+                        className="w-28 h-8 text-xs font-mono rounded-none bg-white border-zinc-300 text-right disabled:opacity-60"
                       />
                       <Button
                         type="button"
                         size="sm"
-                        disabled={isSavingDiscount}
+                        disabled={isSavingDiscount || Boolean(selectedOrder.discount_code)}
                         onClick={handleSaveExtraDiscount}
-                        className="h-8 px-3 rounded-none text-[10px] font-mono uppercase font-bold bg-black text-white hover:bg-zinc-800"
+                        className="h-8 px-3 rounded-none text-[10px] font-mono uppercase font-bold bg-black text-white hover:bg-zinc-800 disabled:opacity-40"
                       >
                         {isSavingDiscount ? "..." : "Apply"}
                       </Button>
@@ -1691,7 +2045,8 @@ export default function AdminOrdersPage() {
                     const unitPrice = item.isCustom
                       ? Number(item.customPrice) || 0
                       : matchedVariant?.price || 0
-                    const lineTotal = unitPrice * item.quantity - (item.discount || 0)
+                    const effectiveDiscount = appliedNewOrderPromo ? 0 : item.discount || 0
+                    const lineTotal = unitPrice * item.quantity - effectiveDiscount
 
                     return (
                       <div key={item.uid} className="p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-zinc-50/50">
@@ -1742,15 +2097,28 @@ export default function AdminOrdersPage() {
 
                           <div className="flex flex-col items-center">
                             <span className="text-[8px] uppercase text-zinc-400 mb-0.5">
-                              Discount {isEmployee && <span className="text-orange-500">(Max 200)</span>}
+                              {appliedNewOrderPromo ? (
+                                <span>Code Active</span>
+                              ) : (
+                                <>
+                                  Discount{" "}
+                                  {isEmployee && <span className="text-orange-500">(Max 200)</span>}
+                                </>
+                              )}
                             </span>
                             <input
                               type="number"
                               min="0"
                               max={isEmployee ? 200 : undefined}
+                              disabled={Boolean(appliedNewOrderPromo)}
+                              title={
+                                appliedNewOrderPromo
+                                  ? "Remove promo code to apply a manual item discount"
+                                  : undefined
+                              }
                               placeholder="0"
-                              className="w-16 text-center h-7 border border-zinc-200 font-mono text-xs"
-                              value={item.discount === 0 ? "" : item.discount}
+                              className="w-16 text-center h-7 border border-zinc-200 font-mono text-xs disabled:opacity-40"
+                              value={effectiveDiscount === 0 ? "" : effectiveDiscount}
                               onChange={(e) => {
                                 let val = parseFloat(e.target.value) || 0
                                 if (isEmployee && val > 200) val = 200
@@ -1856,11 +2224,86 @@ export default function AdminOrdersPage() {
               </div>
             </div>
 
+            {/* Approved Promo / Influencer Code */}
+            <div className="space-y-2 pt-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[10px] font-mono font-bold tracking-widest uppercase text-zinc-400">
+                  Promo / Influencer Code (Optional)
+                </h3>
+                <span className="text-[9px] font-mono text-zinc-400 uppercase">
+                  Approved codes bypass 200 KSH cap
+                </span>
+              </div>
+
+              {appliedNewOrderPromo ? (
+                <div
+                  className={`px-3 py-2.5 border flex items-center justify-between gap-2 text-xs ${
+                    newOrderPromoMeetsMin
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                      : "bg-amber-50 border-amber-200 text-amber-900"
+                  }`}
+                >
+                  <div className="font-mono">
+                    <span className="font-bold">{appliedNewOrderPromo.code}</span>{" "}
+                    <span>({appliedNewOrderPromo.percent}% off goods)</span>
+                    {newOrderPromoMeetsMin ? (
+                      <div className="text-[10px] text-emerald-700 mt-0.5">
+                        Approved — saves {formatCurrency(newOrderPromoDiscount)} on goods (shipping excluded).
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-amber-700 mt-0.5">
+                        Needs at least {formatCurrency(appliedNewOrderPromo.minOrderKes)} in goods.
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearNewOrderPromo}
+                    className="text-[10px] font-mono font-bold uppercase underline shrink-0"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="e.g. AYUB@40 or BRIAN@20"
+                    value={newOrderPromoInput}
+                    onChange={(e) => {
+                      setNewOrderPromoInput(e.target.value.toUpperCase())
+                      setNewOrderPromoError(null)
+                    }}
+                    className="rounded-none h-10 text-xs font-mono uppercase border-zinc-200"
+                  />
+                  <Button
+                    type="button"
+                    disabled={newOrderPromoLoading}
+                    onClick={handlePreviewNewOrderPromo}
+                    className="h-10 px-4 rounded-none bg-zinc-900 hover:bg-zinc-800 text-white text-[10px] font-mono uppercase font-bold shrink-0"
+                  >
+                    {newOrderPromoLoading ? "..." : "Apply"}
+                  </Button>
+                </div>
+              )}
+
+              {newOrderPromoError && (
+                <div className="text-[11px] font-mono text-red-600">{newOrderPromoError}</div>
+              )}
+            </div>
+
             <div className="pt-6 border-t border-zinc-200 space-y-2">
               <div className="flex justify-between text-xs text-zinc-500 font-mono">
                 <span>Total Goods Value:</span>
-                <span>{formatCurrency(newOrderSubtotal)}</span>
+                <span>{formatCurrency(newOrderGoodsDisplay)}</span>
               </div>
+              {appliedNewOrderPromo && newOrderPromoDiscount > 0 && (
+                <div className="flex justify-between text-xs text-emerald-700 font-mono font-bold">
+                  <span>
+                    Promo ({appliedNewOrderPromo.code} - {appliedNewOrderPromo.percent}%):
+                  </span>
+                  <span>-{formatCurrency(newOrderPromoDiscount)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-xs text-zinc-500 font-mono">
                 <span>Shipping Surcharge:</span>
                 <span>{formatCurrency(newOrderShippingCost)}</span>

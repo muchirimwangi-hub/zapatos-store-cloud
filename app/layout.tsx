@@ -6,7 +6,6 @@ import Script from "next/script"
 import "./globals.css"
 import { cn } from "@/lib/utils"
 import { AppNavigation } from "@/components/shop/AppNavigation"
-import { HolidaySeasonOverlay } from "@/components/HolidaySeasonOverlay"
 import { SITE_CONFIG } from "@/lib/site-config"
 
 const montserrat = Montserrat({
@@ -198,7 +197,6 @@ export default function RootLayout({
         />
 
         <AppNavigation />
-        <HolidaySeasonOverlay />
 
         <main className="flex-1 w-full">{children}</main>
 
